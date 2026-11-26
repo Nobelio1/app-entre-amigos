@@ -88,6 +88,13 @@ indicando que usen Google.
 ### `GET /auth/yo`
 `200` → el `usuario` autenticado.
 
+### `PATCH /auth/yo`
+Edita el perfil; solo cambian los campos enviados. El email no se puede cambiar.
+```json
+{ "nombre": "Gino Castillo", "colorAvatarHex": "#42A5F5" }
+```
+`200` → el `usuario` actualizado. `400` si el nombre queda vacío o el color no es `#RRGGBB`.
+
 ---
 
 ## Idempotencia
@@ -151,7 +158,24 @@ Crea un grupo con sus miembros en una sola transacción.
 El creador queda vinculado al miembro con `esUsuarioActual: true` (o al primero si ninguno
 lo indica); el resto son integrantes sin cuenta hasta que se unan con el código.
 
-`201` → el grupo creado (mismo formato que en `GET /grupos`). `400` si falla alguna validación.
+`201` → el grupo creado (mismo formato que en `GET /grupos`, que además incluye
+`creadoPor`: id del usuario que lo creó). `400` si falla alguna validación.
+
+### `PATCH /grupos/{id}`
+Cambia nombre, ícono y/o color (solo los campos enviados). Cualquier integrante con cuenta puede hacerlo.
+```json
+{ "nombre": "Viaje a Cusco", "icono": "VIAJE" }
+```
+`200` → el grupo actualizado. `400` validación. `403` no eres miembro.
+
+### `DELETE /grupos/{id}`
+Elimina el grupo con sus gastos y pagos para todos. **Solo quien lo creó** (si esa cuenta
+ya no existe, cualquier integrante). `204`. `403` si no eres el creador.
+
+### `POST /grupos/{id}/salir`
+Desvincula tu cuenta de tu integrante. El integrante y su historial se conservan (sin cuenta),
+así los saldos del resto no cambian y alguien podría volver a vincularse con el código.
+Si ya no queda ninguna cuenta en el grupo, el grupo se elimina. `204`.
 
 ### `GET /grupos/invitacion/{codigo}`
 Vista previa para unirse (no requiere ser miembro). `404` si el código no existe.
@@ -259,6 +283,10 @@ Registra que `deudorId` le entregó `monto` a `acreedorId`.
 `201` → el pago creado. `400` si el monto es `<= 0`, deudor y acreedor son la misma
 persona o alguno no pertenece al grupo. `404` si el grupo no existe.
 
+### `DELETE /grupos/{id}/pagos/{pagoId}`
+Deshace una liquidación marcada por error; los saldos vuelven a como estaban.
+`204`. `404` si el pago ya no existe (la app lo trata como borrado exitoso).
+
 ---
 
 ## Cálculos
@@ -321,10 +349,9 @@ Los campos que no aplican a un tipo (`acreedorId` en gastos, `categoria` en pago
 
 ---
 
-## Limitaciones conocidas (para fases siguientes)
+## Limitaciones conocidas
 
 - Edición concurrente: gana la última escritura (no hay control de versiones en el servidor).
   Si un dispositivo edita offline un gasto que otro ya borró, al sincronizar gana el borrado.
-- Los pagos (liquidaciones) aún no se pueden deshacer.
 - Los grupos creados antes de la Fase 3 no tienen miembros vinculados a cuentas, así que no
   los ve nadie: recrea la base (`docker compose down -v`) o vincúlalos a mano.

@@ -26,6 +26,10 @@ data class UsuarioDto(
 @Serializable
 data class LoginGoogleRequest(val idToken: String)
 
+/** PATCH /auth/yo: solo se cambian los campos enviados. */
+@Serializable
+data class ActualizarPerfilRequest(val nombre: String? = null, val colorAvatarHex: String? = null)
+
 @Serializable
 data class SesionDto(val token: String, val expiraEn: Long, val usuario: UsuarioDto)
 
@@ -59,6 +63,14 @@ data class CrearGrupoRequest(
     val colorHex: String = "#1B5E4F",
     val miembros: List<CrearMiembroRequest> = emptyList(),
     val fechaCreacion: Long? = null
+)
+
+/** PATCH /grupos/{id}: solo se cambian los campos enviados. */
+@Serializable
+data class ActualizarGrupoRequest(
+    val nombre: String? = null,
+    val icono: String? = null,
+    val colorHex: String? = null
 )
 
 @Serializable
@@ -97,7 +109,9 @@ data class GrupoDto(
     val colorHex: String,
     val fechaCreacion: Long,
     val codigoInvitacion: String,
-    val miembros: List<MiembroDto>
+    val miembros: List<MiembroDto>,
+    /** Usuario que creó el grupo (el único que puede eliminarlo). */
+    val creadoPor: Long? = null
 )
 
 @Serializable

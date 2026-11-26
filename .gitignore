@@ -28,7 +28,9 @@ local.properties
 /backend/.gradle/
 /backend/.kotlin/
 .kotlin/
-/docs/
+/docs/*
+!/docs/mockups/
+!/docs/capturas/
 
 # --- Secretos y credenciales (no versionar) ---
 # Configuración de Firebase: cada integrante la descarga de la consola (ver README)

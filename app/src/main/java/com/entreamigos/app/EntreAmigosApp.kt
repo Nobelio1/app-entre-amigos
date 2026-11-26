@@ -14,5 +14,6 @@ class EntreAmigosApp : Application() {
         container = AppContainer(this)
         NotificationHelper.crearCanalNotificaciones(this)
         container.sincronizacionRepository.sincronizarEnSegundoPlano()
+        container.gestionarSincronizacionPeriodica()
     }
 }

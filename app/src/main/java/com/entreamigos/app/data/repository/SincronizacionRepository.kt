@@ -11,6 +11,7 @@ import com.entreamigos.app.data.local.entity.GastoParticipanteEntity
 import com.entreamigos.app.data.local.entity.GrupoEntity
 import com.entreamigos.app.data.local.entity.GrupoIcono
 import com.entreamigos.app.data.local.entity.MiembroEntity
+import com.entreamigos.app.data.local.entity.PagoEliminadoEntity
 import com.entreamigos.app.data.local.entity.PagoEntity
 import com.entreamigos.app.data.model.EstadoConexion
 import com.entreamigos.app.data.model.Resource
@@ -38,10 +39,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+/** Gasto que otro integrante registró desde su dispositivo (se usa para notificar). */
+data class GastoNuevo(val grupo: String, val descripcion: String, val monto: Double, val pagadoPor: String)
+
 /**
  * Sincronización offline-first:
  *  1. **Subida** de lo pendiente en Room: altas (POST con `Idempotency-Key`), ediciones de
- *     gastos (PUT) y borrados de gastos (DELETE).
+ *     gastos (PUT) y borrados de gastos y pagos (DELETE).
  *  2. **Descarga** de los grupos del usuario con upsert por `remoteId`, quitando lo que el
  *     servidor ya no devuelve (gastos borrados en otro dispositivo, grupos que dejó).
  */
@@ -96,13 +100,20 @@ class SincronizacionRepository(
         }
     }
 
-    suspend fun sincronizar(): Resource<Long> = mutex.withLock {
+    /**
+     * Sube lo pendiente y descarga todo. [alRecibirGastosNuevos] recibe los gastos que otros
+     * integrantes registraron en grupos que ya estaban en este dispositivo (lo usa el worker
+     * de segundo plano para notificar).
+     */
+    suspend fun sincronizar(alRecibirGastosNuevos: ((List<GastoNuevo>) -> Unit)? = null): Resource<Long> = mutex.withLock {
         if (sesion.token == null) return@withLock Resource.Error("Inicia sesión para sincronizar", TipoError.NO_AUTORIZADO)
         _estado.value = Resource.Loading
         val subida = subirPendientes()
         // Un registro rechazado por el servidor no debe bloquear la descarga del resto
         val resultado = if (subida is Resource.Success || subida.esErrorDeDatos()) {
-            val descarga = descargarTodo()
+            val nuevos = mutableListOf<GastoNuevo>()
+            val descarga = descargarTodo(nuevos)
+            if (nuevos.isNotEmpty()) alRecibirGastosNuevos?.invoke(nuevos)
             if (descarga is Resource.Success) subida else descarga
         } else {
             subida
@@ -114,6 +125,12 @@ class SincronizacionRepository(
         _estado.value = estado
         estado
     }
+
+    /**
+     * Ejecuta [bloque] sin que corra una sincronización a la vez, p. ej. al borrar un grupo:
+     * así una descarga en curso no lo vuelve a insertar.
+     */
+    suspend fun <T> sinSincronizarALaVez(bloque: suspend () -> T): T = mutex.withLock { bloque() }
 
     /** Ejecuta [bloque] sin que corra ninguna sincronización a la vez (p. ej. al cerrar sesión). */
     suspend fun <T> enExclusiva(bloque: suspend () -> T): T = mutex.withLock {
@@ -143,7 +160,7 @@ class SincronizacionRepository(
             )
             when (val r = remoto.llamar { crearGrupo(request, grupo.idempotencyKey) }) {
                 is Resource.Success -> database.withTransaction {
-                    grupoDao.marcarSincronizado(grupo.id, r.data.id, r.data.codigoInvitacion)
+                    grupoDao.marcarSincronizado(grupo.id, r.data.id, r.data.codigoInvitacion, r.data.creadoPor)
                     r.data.miembros.zip(miembros).forEach { (remoto, local) ->
                         miembroDao.marcarSincronizado(local.id, remoto.id, remoto.usuarioId)
                     }
@@ -232,8 +249,24 @@ class SincronizacionRepository(
             val acreedor = remotoPorLocal[pago.acreedorId] ?: continue
             val request = CrearPagoRequest(deudor, acreedor, pago.monto, pago.fecha)
             when (val r = remoto.llamar { registrarPago(grupoRemoteId, request, pago.idempotencyKey) }) {
-                is Resource.Success -> pagoDao.marcarSincronizado(pago.id, r.data.id)
+                is Resource.Success -> database.withTransaction {
+                    // Se deshizo mientras se subía: también hay que borrarlo en el servidor
+                    if (pagoDao.obtener(pago.id) == null) pagoDao.registrarEliminacion(PagoEliminadoEntity(r.data.id, grupoRemoteId))
+                    else pagoDao.marcarSincronizado(pago.id, r.data.id)
+                }
                 is Resource.Error -> registrar(r, "el pago ${pago.id}")?.let { return it }
+                Resource.Loading -> Unit
+            }
+        }
+
+        for (eliminacion in pagoDao.obtenerEliminacionesPendientes()) {
+            when (val r = remoto.llamar { eliminarPago(eliminacion.grupoRemoteId, eliminacion.remoteId) }) {
+                is Resource.Success -> pagoDao.confirmarEliminacion(eliminacion.remoteId)
+                is Resource.Error -> if (r.tipo == TipoError.NO_ENCONTRADO) {
+                    pagoDao.confirmarEliminacion(eliminacion.remoteId)
+                } else {
+                    registrar(r, "el borrado del pago remoto ${eliminacion.remoteId}")?.let { return it }
+                }
                 Resource.Loading -> Unit
             }
         }
@@ -241,7 +274,7 @@ class SincronizacionRepository(
         return errorDeDatos ?: Resource.Success(Unit)
     }
 
-    private suspend fun descargarTodo(): Resource<Unit> {
+    private suspend fun descargarTodo(nuevos: MutableList<GastoNuevo>): Resource<Unit> {
         val grupos = when (val r = remoto.llamar { listarGrupos() }) {
             is Resource.Success -> r.data
             is Resource.Error -> return r
@@ -265,13 +298,23 @@ class SincronizacionRepository(
             }
 
             database.withTransaction {
+                val grupoYaEstaba = grupoDao.buscarPorRemoteId(grupoDto.id) != null
                 val grupoId = upsertGrupo(grupoDto)
                 val localPorRemoto = grupoDto.miembros.associate { it.id to upsertMiembro(it, grupoId) }
                 val borradosPendientes = gastoDao.obtenerRemoteIdsEliminados().toSet()
-                gastos.filter { it.id !in borradosPendientes }.forEach { upsertGasto(it, grupoId, localPorRemoto) }
+                gastos.filter { it.id !in borradosPendientes }.forEach { gasto ->
+                    val esNuevo = upsertGasto(gasto, grupoId, localPorRemoto)
+                    val pagador = grupoDto.miembros.firstOrNull { it.id == gasto.pagadoPorId }
+                    if (esNuevo && grupoYaEstaba && pagador != null && !pagador.esUsuarioActual) {
+                        nuevos += GastoNuevo(grupoDto.nombre, gasto.descripcion, gasto.monto, pagador.nombre)
+                    }
+                }
                 if (gastos.isEmpty()) gastoDao.eliminarSincronizadosDeGrupo(grupoId)
                 else gastoDao.eliminarAusentes(grupoId, gastos.map { it.id })
-                pagos.forEach { upsertPago(it, grupoId, localPorRemoto) }
+                val pagosDeshechos = pagoDao.obtenerRemoteIdsEliminados().toSet()
+                pagos.filter { it.id !in pagosDeshechos }.forEach { upsertPago(it, grupoId, localPorRemoto) }
+                if (pagos.isEmpty()) pagoDao.eliminarSincronizadosDeGrupo(grupoId)
+                else pagoDao.eliminarAusentes(grupoId, pagos.map { it.id })
             }
         }
         return Resource.Success(Unit)
@@ -287,7 +330,8 @@ class SincronizacionRepository(
             fechaCreacion = dto.fechaCreacion,
             remoteId = dto.id,
             sincronizado = true,
-            codigoInvitacion = dto.codigoInvitacion ?: existente?.codigoInvitacion
+            codigoInvitacion = dto.codigoInvitacion ?: existente?.codigoInvitacion,
+            creadoPor = dto.creadoPor
         )
         val entidad = existente?.let { base.copy(idempotencyKey = it.idempotencyKey) } ?: base
         return if (existente == null) grupoDao.insertar(entidad) else entidad.id.also { grupoDao.actualizar(entidad) }
@@ -309,11 +353,12 @@ class SincronizacionRepository(
         return if (existente == null) miembroDao.insertar(entidad) else entidad.id.also { miembroDao.actualizar(entidad) }
     }
 
-    private suspend fun upsertGasto(dto: GastoDto, grupoIdLocal: Long, localPorRemoto: Map<Long, Long>) {
-        val pagadoPor = localPorRemoto[dto.pagadoPorId] ?: return
+    /** Devuelve true si el gasto no estaba en este dispositivo. */
+    private suspend fun upsertGasto(dto: GastoDto, grupoIdLocal: Long, localPorRemoto: Map<Long, Long>): Boolean {
+        val pagadoPor = localPorRemoto[dto.pagadoPorId] ?: return false
         val existente = gastoDao.buscarPorRemoteId(dto.id)
         // Hay una edición local sin subir: no la pisamos con la versión del servidor
-        if (existente != null && !existente.sincronizado) return
+        if (existente != null && !existente.sincronizado) return false
         val base = GastoEntity(
             id = existente?.id ?: 0L,
             grupoId = grupoIdLocal,
@@ -328,6 +373,7 @@ class SincronizacionRepository(
         val entidad = existente?.let { base.copy(idempotencyKey = it.idempotencyKey, version = it.version) } ?: base
         val gastoId = if (existente == null) gastoDao.insertarGasto(entidad) else entidad.id.also { gastoDao.actualizarGasto(entidad) }
         reemplazarParticipantes(gastoId, dto, localPorRemoto)
+        return existente == null
     }
 
     private suspend fun upsertPago(dto: PagoDto, grupoIdLocal: Long, localPorRemoto: Map<Long, Long>) {

@@ -6,6 +6,7 @@ import com.auth0.jwt.algorithms.Algorithm
 import com.entreamigos.backend.db.DatabaseFactory.consulta
 import com.entreamigos.backend.db.Usuarios
 import com.entreamigos.backend.db.esViolacionDeUnicidad
+import com.entreamigos.backend.model.ActualizarPerfilRequest
 import com.entreamigos.backend.model.LoginGoogleRequest
 import com.entreamigos.backend.model.LoginRequest
 import com.entreamigos.backend.model.RegistroRequest
@@ -160,6 +161,28 @@ class AuthService(
             ?: throw NoAutenticadoException("La cuenta ya no existe")
     }
 
+    /** Cambia el nombre y/o el color del avatar de la cuenta. El email no se puede cambiar. */
+    suspend fun actualizarPerfil(usuarioId: Long, request: ActualizarPerfilRequest): UsuarioDto {
+        val nombre = request.nombre?.trim()
+        nombre?.let {
+            validar(it.isNotEmpty()) { "El nombre es obligatorio" }
+            validar(it.length <= 80) { "El nombre no puede superar 80 caracteres" }
+        }
+        request.colorAvatarHex?.let {
+            validar(COLOR_HEX.matches(it)) { "colorAvatarHex debe tener el formato #RRGGBB" }
+        }
+        return consulta {
+            if (nombre != null || request.colorAvatarHex != null) {
+                Usuarios.update({ Usuarios.id eq usuarioId }) {
+                    if (nombre != null) it[Usuarios.nombre] = nombre
+                    if (request.colorAvatarHex != null) it[colorAvatarHex] = request.colorAvatarHex
+                }
+            }
+            Usuarios.selectAll().where { Usuarios.id eq usuarioId }.singleOrNull()?.aUsuarioDto()
+                ?: throw NoAutenticadoException("La cuenta ya no existe")
+        }
+    }
+
     private fun sesionPara(usuario: UsuarioDto): SesionDto {
         val (token, expira) = tokens.emitir(usuario.id)
         return SesionDto(token = token, expiraEn = expira, usuario = usuario)
@@ -172,6 +195,7 @@ class AuthService(
         private const val PASSWORD_MINIMO = 8
         private const val EMAIL_REPETIDO = "Ya existe una cuenta con ese email"
         private val EMAIL = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
+        private val COLOR_HEX = Regex("^#[0-9A-Fa-f]{6}$")
         private val PALETA = GrupoService.PALETA_AVATARES
     }
 }

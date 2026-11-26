@@ -28,6 +28,9 @@ interface MiembroDao {
     @Update
     suspend fun actualizar(miembro: MiembroEntity)
 
+    @Query("SELECT COUNT(*) FROM miembros WHERE grupoId = :grupoId AND lower(trim(nombre)) = lower(trim(:nombre))")
+    suspend fun contarConNombre(grupoId: Long, nombre: String): Int
+
     @Query("SELECT * FROM miembros WHERE remoteId = :remoteId")
     suspend fun buscarPorRemoteId(remoteId: Long): MiembroEntity?
 

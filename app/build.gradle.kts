@@ -20,8 +20,11 @@ val propiedadesLocales = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 
-fun urlApi(clave: String, porDefecto: String): String {
-    val valor = (project.findProperty(clave) as String?) ?: propiedadesLocales.getProperty(clave, porDefecto)
+// URL del backend local. Por defecto, el localhost de la PC visto desde el emulador.
+// Para un teléfono físico: entreamigos.api.url=http://<IP de la PC>:8080/ en local.properties
+fun urlApi(): String {
+    val valor = (project.findProperty("entreamigos.api.url") as String?)
+        ?: propiedadesLocales.getProperty("entreamigos.api.url", "http://10.0.2.2:8080/")
     return "\"" + (if (valor.endsWith("/")) valor else "$valor/") + "\""
 }
 
@@ -33,22 +36,13 @@ android {
         applicationId = "com.entreamigos.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "0.75-beta"
+        versionCode = 4
+        versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
-    }
 
-    buildTypes {
-        debug {
-            buildConfigField("String", "API_BASE_URL", urlApi("entreamigos.api.url.debug", "http://10.0.2.2:8080/"))
-        }
-        release {
-            buildConfigField("String", "API_BASE_URL", urlApi("entreamigos.api.url.release", "http://10.0.2.2:8080/"))
-            isMinifyEnabled = false
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-        }
+        buildConfigField("String", "API_BASE_URL", urlApi())
     }
 
     compileOptions {
@@ -90,8 +84,12 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 
     implementation("androidx.navigation:navigation-compose:2.7.7")
+
+    // Sincronización periódica en segundo plano (y aviso de gastos nuevos de otros integrantes)
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
 
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
@@ -115,6 +113,9 @@ dependencies {
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:rules:1.6.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.work:work-testing:2.9.1")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
     androidTestImplementation(platform("androidx.compose:compose-bom:2024.06.00"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")

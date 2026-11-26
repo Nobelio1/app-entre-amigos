@@ -29,50 +29,55 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.entreamigos.app.data.model.Deuda
+import com.entreamigos.app.data.model.Pago
 import com.entreamigos.app.ui.components.AvatarMiembro
 import com.entreamigos.app.ui.components.colorDeBalance
 import com.entreamigos.app.ui.theme.VerdeSaldoPositivo
 import com.entreamigos.app.util.CurrencyFormatter
+import com.entreamigos.app.util.DateFormatter
 import com.entreamigos.app.viewmodel.GrupoDetailUiState
 
 @Composable
-fun SaldosTab(uiState: GrupoDetailUiState, onLiquidar: (Deuda) -> Unit) {
+fun SaldosTab(uiState: GrupoDetailUiState, onLiquidar: (Deuda) -> Unit, onDeshacerPago: (Pago) -> Unit) {
     var deudaSeleccionada by remember { mutableStateOf<Deuda?>(null) }
+    var pagoADeshacer by remember { mutableStateOf<Pago?>(null) }
 
-    if (uiState.deudas.isEmpty()) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Icon(
-                imageVector = Icons.Filled.TaskAlt,
-                contentDescription = null,
-                tint = VerdeSaldoPositivo,
-                modifier = Modifier.size(56.dp)
-            )
-            Text(
-                "¡Todos los saldos están en cero!",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(top = 12.dp)
-            )
-            Text(
-                "Nadie le debe nada a nadie en este grupo.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    } else {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            item {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        if (uiState.deudas.isEmpty()) {
+            item(key = "sin-deudas") {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.TaskAlt,
+                        contentDescription = null,
+                        tint = VerdeSaldoPositivo,
+                        modifier = Modifier.size(56.dp)
+                    )
+                    Text(
+                        "¡Todos los saldos están en cero!",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(top = 12.dp)
+                    )
+                    Text(
+                        "Nadie le debe nada a nadie en este grupo.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else {
+            item(key = "titulo-deudas") {
                 Text("Deudas pendientes en el grupo", style = MaterialTheme.typography.titleMedium)
             }
-            items(uiState.deudas) { deuda ->
+            items(uiState.deudas, key = { "deuda-${it.deudor.id}-${it.acreedor.id}" }) { deuda ->
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     AvatarMiembro(miembro = deuda.deudor)
                     Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
@@ -88,10 +93,9 @@ fun SaldosTab(uiState: GrupoDetailUiState, onLiquidar: (Deuda) -> Unit) {
                     }
                 }
             }
-            item {
+            item(key = "liquidar") {
                 Button(
                     onClick = { uiState.deudas.firstOrNull()?.let { deudaSeleccionada = it } },
-                    enabled = uiState.deudas.isNotEmpty(),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                 ) {
@@ -99,6 +103,60 @@ fun SaldosTab(uiState: GrupoDetailUiState, onLiquidar: (Deuda) -> Unit) {
                 }
             }
         }
+
+        if (uiState.pagos.isNotEmpty()) {
+            item(key = "titulo-pagos") {
+                Text(
+                    "Pagos registrados",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 20.dp)
+                )
+                Text(
+                    "Si marcaste un pago por error, puedes deshacerlo.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            items(uiState.pagos, key = { "pago-${it.id}" }) { pago ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AvatarMiembro(miembro = pago.deudor)
+                    Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text("${pago.deudor.nombre} le pagó a ${pago.acreedor.nombre}")
+                        Text(
+                            "${CurrencyFormatter.formatear(pago.monto)} · ${DateFormatter.formatear(pago.fecha)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    TextButton(onClick = { pagoADeshacer = pago }) {
+                        Text("Deshacer", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
+    }
+
+    pagoADeshacer?.let { pago ->
+        AlertDialog(
+            onDismissRequest = { pagoADeshacer = null },
+            title = { Text("¿Deshacer este pago?") },
+            text = {
+                Text(
+                    "Se quitará el pago de ${CurrencyFormatter.formatear(pago.monto)} de ${pago.deudor.nombre} " +
+                        "a ${pago.acreedor.nombre} y los saldos volverán a como estaban."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeshacerPago(pago)
+                    pagoADeshacer = null
+                }) { Text("Deshacer pago", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { pagoADeshacer = null }) { Text("Cancelar") } }
+        )
     }
 
     val deuda = deudaSeleccionada

@@ -1,5 +1,6 @@
 package com.entreamigos.backend.routes
 
+import com.entreamigos.backend.model.ActualizarGrupoRequest
 import com.entreamigos.backend.model.CrearGastoRequest
 import com.entreamigos.backend.model.CrearGrupoRequest
 import com.entreamigos.backend.model.CrearMiembroRequest
@@ -19,6 +20,7 @@ import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
+import io.ktor.server.routing.patch
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.ktor.server.routing.route
@@ -45,6 +47,21 @@ fun Route.rutasGrupos(grupoService: GrupoService, gastoService: GastoService) {
 
         route("/{id}") {
             get { call.respond(grupoService.obtener(call.grupoId(), call.usuarioId())) }
+
+            patch {
+                val request = call.receive<ActualizarGrupoRequest>()
+                call.respond(grupoService.actualizar(call.grupoId(), request, call.usuarioId()))
+            }
+
+            delete {
+                grupoService.eliminar(call.grupoId(), call.usuarioId())
+                call.respond(HttpStatusCode.NoContent)
+            }
+
+            post("/salir") {
+                grupoService.salir(call.grupoId(), call.usuarioId())
+                call.respond(HttpStatusCode.NoContent)
+            }
 
             post("/miembros") {
                 val request = call.receive<CrearMiembroRequest>()
@@ -83,6 +100,11 @@ fun Route.rutasGrupos(grupoService: GrupoService, gastoService: GastoService) {
                 )
             }
 
+            delete("/pagos/{pagoId}") {
+                gastoService.eliminarPago(call.grupoId(), call.idPositivo("pagoId", "pago"), call.usuarioId())
+                call.respond(HttpStatusCode.NoContent)
+            }
+
             get("/saldos") { call.respond(gastoService.calcularSaldos(call.grupoId(), call.usuarioId())) }
 
             get("/estadisticas") { call.respond(gastoService.calcularEstadisticas(call.grupoId(), call.usuarioId())) }
@@ -118,6 +140,8 @@ private fun ApplicationCall.grupoId(): Long =
     parameters["id"]?.toLongOrNull()?.takeIf { it > 0 }
         ?: throw SolicitudInvalidaException("El id del grupo debe ser un número entero positivo")
 
-private fun ApplicationCall.gastoId(): Long =
-    parameters["gastoId"]?.toLongOrNull()?.takeIf { it > 0 }
-        ?: throw SolicitudInvalidaException("El id del gasto debe ser un número entero positivo")
+private fun ApplicationCall.gastoId(): Long = idPositivo("gastoId", "gasto")
+
+private fun ApplicationCall.idPositivo(parametro: String, recurso: String): Long =
+    parameters[parametro]?.toLongOrNull()?.takeIf { it > 0 }
+        ?: throw SolicitudInvalidaException("El id del $recurso debe ser un número entero positivo")

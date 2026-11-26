@@ -12,12 +12,14 @@ import com.entreamigos.app.data.local.entity.GastoEliminadoEntity
 import com.entreamigos.app.data.local.entity.GastoEntity
 import com.entreamigos.app.data.local.entity.GastoParticipanteEntity
 import com.entreamigos.app.data.local.entity.MiembroEntity
+import com.entreamigos.app.data.local.entity.PagoEliminadoEntity
 import com.entreamigos.app.data.local.entity.PagoEntity
 import com.entreamigos.app.data.model.ActividadItem
 import com.entreamigos.app.data.model.Deuda
 import com.entreamigos.app.data.model.EstadisticaCategoria
 import com.entreamigos.app.data.model.Gasto
 import com.entreamigos.app.data.model.Miembro
+import com.entreamigos.app.data.model.Pago
 import com.entreamigos.app.util.BalanceCalculator
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -181,7 +183,40 @@ class GastoRepository(
         sincronizacion.subirPendientesEnSegundoPlano()
     }
 
-    fun observarHistorialPagos(grupoId: Long): Flow<List<PagoEntity>> = pagoDao.observarPagos(grupoId)
+    /** Pagos del grupo, del más reciente al más antiguo, con los nombres de deudor y acreedor. */
+    fun observarPagosDeGrupo(grupoId: Long): Flow<List<Pago>> =
+        combine(pagoDao.observarPagos(grupoId), miembroDao.observarMiembros(grupoId)) { pagos, miembros ->
+            val miembroPorId = miembros.associateBy { it.id }
+            pagos.mapNotNull { pago ->
+                Pago(
+                    id = pago.id,
+                    deudor = miembroPorId[pago.deudorId]?.toModel() ?: return@mapNotNull null,
+                    acreedor = miembroPorId[pago.acreedorId]?.toModel() ?: return@mapNotNull null,
+                    monto = pago.monto,
+                    fecha = pago.fecha
+                )
+            }
+        }
+
+    /**
+     * Deshace una liquidación marcada por error. Igual que al borrar un gasto: desaparece en el
+     * acto y, si ya estaba en el servidor, el `DELETE` queda pendiente hasta que haya conexión.
+     */
+    suspend fun deshacerPago(pagoId: Long) {
+        database.withTransaction {
+            val pago = pagoDao.obtener(pagoId) ?: return@withTransaction
+            val remoteId = pago.remoteId
+            val grupoRemoteId = grupoDao.obtener(pago.grupoId)?.remoteId
+            if (remoteId != null && grupoRemoteId != null) {
+                pagoDao.registrarEliminacion(PagoEliminadoEntity(remoteId = remoteId, grupoRemoteId = grupoRemoteId))
+            }
+            pagoDao.eliminar(pago)
+        }
+        sincronizacion.subirPendientesEnSegundoPlano()
+    }
+
+    /** Ajuste del usuario: avisar con una notificación al registrar un gasto. */
+    val notificacionesActivas: Boolean get() = preferencias.notificaciones.value
 
     fun observarActividadGlobal(): Flow<List<ActividadItem>> =
         combine(

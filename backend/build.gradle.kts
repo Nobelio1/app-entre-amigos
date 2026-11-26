@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "com.entreamigos"
-version = "0.7.5"
+version = "1.0.0"
 
 val ktorVersion = "2.3.12"
 val exposedVersion = "0.53.0"
@@ -52,6 +52,9 @@ dependencies {
 
     testImplementation(kotlin("test"))
     testImplementation("io.ktor:ktor-server-test-host-jvm:$ktorVersion")
+    testImplementation("io.ktor:ktor-client-content-negotiation-jvm:$ktorVersion")
+    // PostgreSQL real en Docker para las pruebas de integración (se omiten si no hay Docker)
+    testImplementation("org.testcontainers:postgresql:1.21.4")
 }
 
 tasks.test {

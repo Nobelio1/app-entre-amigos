@@ -1,9 +1,5 @@
 package com.entreamigos.app.ui.screens.registrargasto
 
-import android.Manifest
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -71,10 +67,6 @@ fun RegistrarGastoScreen(
 
     LaunchedEffect(miembros) { viewModel.inicializarConMiembros(miembros) }
 
-    val lanzadorPermisoNotificaciones = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) {  }
-
     LaunchedEffect(uiState.gastoEliminado, uiState.gastoNoEncontrado) {
         if (uiState.gastoEliminado || uiState.gastoNoEncontrado) onGastoRegistrado()
     }
@@ -83,10 +75,8 @@ fun RegistrarGastoScreen(
         if (uiState.gastoRegistrado && uiState.modoEdicion) {
             onGastoRegistrado()
         } else if (uiState.gastoRegistrado) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !NotificationHelper.tienePermiso(context)) {
-                lanzadorPermisoNotificaciones.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
-            NotificationHelper.notificar(
+            // El permiso se pide una vez al entrar a la app (ver EntreAmigosNavGraph)
+            if (gastoRepository.notificacionesActivas) NotificationHelper.notificar(
                 context,
                 titulo = "Gasto registrado",
                 mensaje = "\"${uiState.descripcion}\" se agregó y se dividió entre ${uiState.participantesSeleccionados.size} persona(s)."

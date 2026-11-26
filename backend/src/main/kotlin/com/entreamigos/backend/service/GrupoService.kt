@@ -4,6 +4,7 @@ import com.entreamigos.backend.db.DatabaseFactory.consulta
 import com.entreamigos.backend.db.Grupos
 import com.entreamigos.backend.db.Miembros
 import com.entreamigos.backend.db.Usuarios
+import com.entreamigos.backend.model.ActualizarGrupoRequest
 import com.entreamigos.backend.model.CrearGrupoRequest
 import com.entreamigos.backend.model.CrearMiembroRequest
 import com.entreamigos.backend.model.GrupoDto
@@ -13,7 +14,9 @@ import com.entreamigos.backend.model.MiembroInvitacionDto
 import com.entreamigos.backend.model.UnirseGrupoRequest
 import org.jetbrains.exposed.sql.ResultRow
 import org.jetbrains.exposed.sql.SortOrder
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.and
+import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.insert
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.update
@@ -118,6 +121,59 @@ class GrupoService {
                 Miembros.selectAll().where { Miembros.id eq id }.single().aMiembroDto(usuarioId)
             }
         )
+    }
+
+    /** Cambia nombre, ícono y/o color. Cualquier integrante con cuenta puede hacerlo. */
+    suspend fun actualizar(grupoId: Long, request: ActualizarGrupoRequest, usuarioId: Long): GrupoDto {
+        val nombre = request.nombre?.trim()
+        nombre?.let {
+            validar(it.isNotEmpty()) { "El nombre del grupo es obligatorio" }
+            validar(it.length <= 120) { "El nombre del grupo no puede superar 120 caracteres" }
+        }
+        val icono = request.icono?.trim()?.uppercase()
+        icono?.let { validar(it.isNotEmpty() && it.length <= 40) { "El icono no es válido" } }
+        request.colorHex?.let { validar(COLOR_HEX.matches(it)) { "colorHex debe tener el formato #RRGGBB" } }
+
+        return consulta {
+            miembrosConAcceso(grupoId, usuarioId)
+            if (nombre != null || icono != null || request.colorHex != null) {
+                Grupos.update({ Grupos.id eq grupoId }) {
+                    if (nombre != null) it[Grupos.nombre] = nombre
+                    if (icono != null) it[Grupos.icono] = icono
+                    if (request.colorHex != null) it[colorHex] = request.colorHex
+                }
+            }
+            obtenerEnTransaccion(grupoId, usuarioId)
+        }
+    }
+
+    /**
+     * Elimina el grupo con todos sus gastos y pagos. Solo puede hacerlo quien lo creó
+     * (o cualquier integrante si esa cuenta ya no existe).
+     */
+    suspend fun eliminar(grupoId: Long, usuarioId: Long) = consulta {
+        miembrosConAcceso(grupoId, usuarioId)
+        val creador = Grupos.selectAll().where { Grupos.id eq grupoId }.single()[Grupos.creadoPor]
+        if (creador != null && creador != usuarioId) {
+            throw SinPermisoException("Solo quien creó el grupo puede eliminarlo")
+        }
+        Grupos.deleteWhere { Grupos.id eq grupoId }
+    }
+
+    /**
+     * Desvincula la cuenta de su integrante: el integrante (y su historial) se conserva para
+     * que los saldos del resto no cambien, y otra persona podría volver a vincularse con él.
+     * Si nadie más con cuenta queda en el grupo, el grupo se elimina.
+     */
+    suspend fun salir(grupoId: Long, usuarioId: Long) = consulta {
+        miembrosConAcceso(grupoId, usuarioId)
+        Miembros.update({ (Miembros.grupoId eq grupoId) and (Miembros.usuarioId eq usuarioId) }) {
+            it[Miembros.usuarioId] = null
+        }
+        val quedanCuentas = Miembros.selectAll()
+            .where { (Miembros.grupoId eq grupoId) and Miembros.usuarioId.isNotNull() }
+            .any()
+        if (!quedanCuentas) Grupos.deleteWhere { Grupos.id eq grupoId }
     }
 
     /** Vista previa de un grupo a partir de su código, para elegir con qué miembro unirse. */
@@ -244,7 +300,8 @@ class GrupoService {
         colorHex = this[Grupos.colorHex],
         fechaCreacion = this[Grupos.fechaCreacion],
         codigoInvitacion = this[Grupos.codigoInvitacion],
-        miembros = miembros
+        miembros = miembros,
+        creadoPor = this[Grupos.creadoPor]
     )
 
     companion object {

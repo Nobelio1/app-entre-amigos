@@ -143,6 +143,13 @@ class GastoService(private val grupoService: GrupoService) {
         )
     }
 
+    /** Deshace una liquidación registrada por error: los saldos vuelven a como estaban. */
+    suspend fun eliminarPago(grupoId: Long, pagoId: Long, usuarioId: Long) = consulta {
+        miembrosOFallar(grupoId, usuarioId)
+        val filas = Pagos.deleteWhere { (Pagos.id eq pagoId) and (Pagos.grupoId eq grupoId) }
+        if (filas == 0) throw RecursoNoEncontradoException("Pago $pagoId no encontrado en el grupo $grupoId")
+    }
+
     suspend fun calcularSaldos(grupoId: Long, usuarioId: Long): SaldosDto = consulta {
         val miembros = miembrosOFallar(grupoId, usuarioId)
         val gastos = gastosDe(grupoId)

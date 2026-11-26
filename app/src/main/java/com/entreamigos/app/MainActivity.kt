@@ -4,7 +4,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
+import com.entreamigos.app.data.local.TemaApp
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,8 +31,14 @@ class MainActivity : ComponentActivity() {
 private fun EntreAmigosRoot() {
     val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as EntreAmigosApp
     val sesion by app.container.authRepository.sesion.collectAsStateWithLifecycle()
+    val tema by app.container.preferencias.tema.collectAsStateWithLifecycle()
+    val oscuro = when (tema) {
+        TemaApp.SISTEMA -> isSystemInDarkTheme()
+        TemaApp.CLARO -> false
+        TemaApp.OSCURO -> true
+    }
 
-    EntreAmigosTheme {
+    EntreAmigosTheme(darkTheme = oscuro) {
         Surface(modifier = Modifier.fillMaxSize()) {
             val actual = sesion
             if (actual == null) {
@@ -42,7 +50,8 @@ private fun EntreAmigosRoot() {
                         grupoRepository = app.container.grupoRepository,
                         gastoRepository = app.container.gastoRepository,
                         sincronizacionRepository = app.container.sincronizacionRepository,
-                        authRepository = app.container.authRepository
+                        authRepository = app.container.authRepository,
+                        preferencias = app.container.preferencias
                     )
                 }
             }

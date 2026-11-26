@@ -90,7 +90,11 @@ class LoginViewModel(private val authRepository: AuthRepository) : ViewModel() {
                 if (e.tipo == TipoError.SIN_CONEXION) "Sin conexión con el servidor. Necesitas internet para iniciar sesión."
                 else e.mensaje
             }
-            _uiState.update { it.copy(cargando = false, errorGeneral = error, password = if (error != null) it.password else "") }
+            _uiState.update {
+                if (error != null) it.copy(cargando = false, errorGeneral = error)
+                // Al cerrar sesión se vuelve a esta pantalla: debe mostrar "Inicia sesión" con el email listo
+                else it.copy(cargando = false, errorGeneral = null, password = "", nombre = "", modoRegistro = false)
+            }
         }
     }
 

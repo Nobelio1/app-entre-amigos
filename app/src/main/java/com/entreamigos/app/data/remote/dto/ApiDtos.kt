@@ -25,6 +25,12 @@ data class UsuarioDto(
 data class LoginGoogleRequest(val idToken: String)
 
 @Serializable
+data class ActualizarPerfilRequest(val nombre: String? = null, val colorAvatarHex: String? = null)
+
+@Serializable
+data class ActualizarGrupoRequest(val nombre: String? = null, val icono: String? = null, val colorHex: String? = null)
+
+@Serializable
 data class SesionDto(val token: String, val expiraEn: Long, val usuario: UsuarioDto)
 
 @Serializable
@@ -95,7 +101,8 @@ data class GrupoDto(
     val colorHex: String = "#1B5E4F",
     val fechaCreacion: Long,
     val codigoInvitacion: String? = null,
-    val miembros: List<MiembroDto> = emptyList()
+    val miembros: List<MiembroDto> = emptyList(),
+    val creadoPor: Long? = null
 )
 
 @Serializable

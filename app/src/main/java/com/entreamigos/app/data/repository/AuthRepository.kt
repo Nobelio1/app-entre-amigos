@@ -9,6 +9,7 @@ import com.entreamigos.app.data.model.Resource
 import com.entreamigos.app.data.model.TipoError
 import com.entreamigos.app.data.remote.GoogleAuthCliente
 import com.entreamigos.app.data.remote.ResultadoGoogle
+import com.entreamigos.app.data.remote.dto.ActualizarPerfilRequest
 import com.entreamigos.app.data.remote.dto.LoginGoogleRequest
 import com.entreamigos.app.data.remote.RemoteDataSource
 import com.entreamigos.app.data.remote.dto.InvitacionDto
@@ -65,6 +66,22 @@ class AuthRepository(
             sesionManager.propietarioDatos = null
             // Al final: quitar la sesión saca de composición la UI que lanzó esta corrutina
             sesionManager.borrar()
+        }
+    }
+
+    /** Cambia nombre y color del avatar de la cuenta (necesita conexión). */
+    suspend fun actualizarPerfil(nombre: String, colorAvatarHex: String): Resource<Unit> {
+        val limpio = nombre.trim()
+        if (limpio.isEmpty()) return Resource.Error("El nombre es obligatorio", TipoError.SOLICITUD_INVALIDA)
+        if (limpio.length > 80) return Resource.Error("El nombre no puede superar 80 caracteres", TipoError.SOLICITUD_INVALIDA)
+        return when (val r = remoto.llamar { actualizarPerfil(ActualizarPerfilRequest(limpio, colorAvatarHex)) }) {
+            is Resource.Success -> {
+                sesionManager.actualizarUsuario(r.data.nombre, r.data.email, r.data.colorAvatarHex)
+                Resource.Success(Unit)
+            }
+            is Resource.Error ->
+                if (r.tipo == TipoError.SIN_CONEXION) r.copy(mensaje = "Necesitas conexión para actualizar tu perfil") else r
+            Resource.Loading -> Resource.Loading
         }
     }
 

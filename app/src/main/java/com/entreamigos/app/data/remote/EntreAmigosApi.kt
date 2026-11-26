@@ -1,6 +1,8 @@
 package com.entreamigos.app.data.remote
 
 import com.entreamigos.app.data.remote.dto.ActividadDto
+import com.entreamigos.app.data.remote.dto.ActualizarGrupoRequest
+import com.entreamigos.app.data.remote.dto.ActualizarPerfilRequest
 import com.entreamigos.app.data.remote.dto.CrearGastoRequest
 import com.entreamigos.app.data.remote.dto.CrearGrupoRequest
 import com.entreamigos.app.data.remote.dto.CrearMiembroRequest
@@ -22,6 +24,7 @@ import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
@@ -47,6 +50,9 @@ interface EntreAmigosApi {
     @GET("auth/yo")
     suspend fun obtenerUsuarioActual(): UsuarioDto
 
+    @PATCH("auth/yo")
+    suspend fun actualizarPerfil(@Body request: ActualizarPerfilRequest): UsuarioDto
+
     @GET("grupos")
     suspend fun listarGrupos(): List<GrupoDto>
 
@@ -58,6 +64,16 @@ interface EntreAmigosApi {
 
     @GET("grupos/{id}")
     suspend fun obtenerGrupo(@Path("id") grupoId: Long): GrupoDto
+
+    @PATCH("grupos/{id}")
+    suspend fun actualizarGrupo(@Path("id") grupoId: Long, @Body request: ActualizarGrupoRequest): GrupoDto
+
+    /** Solo quien creó el grupo puede eliminarlo (403 para el resto). */
+    @DELETE("grupos/{id}")
+    suspend fun eliminarGrupo(@Path("id") grupoId: Long)
+
+    @POST("grupos/{id}/salir")
+    suspend fun salirDelGrupo(@Path("id") grupoId: Long)
 
     @GET("grupos/invitacion/{codigo}")
     suspend fun verInvitacion(@Path("codigo") codigo: String): InvitacionDto
@@ -101,6 +117,9 @@ interface EntreAmigosApi {
         @Body request: CrearPagoRequest,
         @Header(IDEMPOTENCY_KEY) claveIdempotencia: String? = null
     ): PagoDto
+
+    @DELETE("grupos/{id}/pagos/{pagoId}")
+    suspend fun eliminarPago(@Path("id") grupoId: Long, @Path("pagoId") pagoId: Long)
 
     @GET("grupos/{id}/saldos")
     suspend fun obtenerSaldos(@Path("id") grupoId: Long): SaldosDto

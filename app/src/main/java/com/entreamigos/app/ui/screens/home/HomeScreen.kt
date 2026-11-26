@@ -38,8 +38,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
@@ -94,6 +92,7 @@ fun HomeScreen(
     onVerTodosGastosClick: () -> Unit,
     onNotificacionesClick: () -> Unit,
     onPerfilClick: () -> Unit,
+    onConfiguracionClick: () -> Unit,
     onUnirseAGrupo: () -> Unit,
     onCerrarSesion: () -> Unit
 ) {
@@ -109,7 +108,6 @@ fun HomeScreen(
 
     IconosBarraDeEstado(claros = true)
     val drawerState = rememberDrawerState(DrawerValue.Closed)
-    val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var confirmarSalida by rememberSaveable { mutableStateOf(false) }
     if (confirmarSalida) {
@@ -120,12 +118,6 @@ fun HomeScreen(
             },
             onCancelar = { confirmarSalida = false }
         )
-    }
-    fun avisoProximamente(texto: String) {
-        scope.launch {
-            drawerState.close()
-            snackbar.showSnackbar(texto)
-        }
     }
 
     ModalNavigationDrawer(
@@ -141,7 +133,10 @@ fun HomeScreen(
                     scope.launch { drawerState.close() }
                     onUnirseAGrupo()
                 },
-                onConfiguracion = { avisoProximamente("Configuración estará disponible próximamente") },
+                onConfiguracion = {
+                    scope.launch { drawerState.close() }
+                    onConfiguracionClick()
+                },
                 onCerrarSesion = {
                     scope.launch { drawerState.close() }
                     confirmarSalida = true
@@ -228,7 +223,6 @@ fun HomeScreen(
                     }
                 }
             }
-            SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter))
         }
     }
 }

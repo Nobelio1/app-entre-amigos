@@ -26,8 +26,6 @@ import io.ktor.server.routing.routing
 
 fun main(args: Array<String>) = EngineMain.main(args)
 
-private const val SECRETO_DESARROLLO = "entreamigos-dev-secret-cambiar-en-produccion"
-
 fun Application.module() {
     val config = environment.config
     DatabaseFactory.inicializar(
@@ -45,9 +43,6 @@ fun Application.module() {
         audiencia = config.property("jwt.audience").getString(),
         validezDias = config.property("jwt.validezDias").getString().toLong()
     )
-    if (configJwt.secreto == SECRETO_DESARROLLO) {
-        environment.log.warn("JWT_SECRET no está definido: se usa el secreto de desarrollo. No lo uses en producción.")
-    }
     val proyectoFirebase = config.propertyOrNull("firebase.projectId")?.getString()?.trim().orEmpty()
     val verificadorGoogle = if (proyectoFirebase.isEmpty()) {
         environment.log.warn("FIREBASE_PROJECT_ID no está definido: el inicio de sesión con Google está deshabilitado.")

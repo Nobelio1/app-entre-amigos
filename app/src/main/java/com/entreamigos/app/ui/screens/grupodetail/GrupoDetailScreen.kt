@@ -22,7 +22,11 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.GroupAdd
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.PieChart
@@ -38,6 +42,7 @@ import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +70,7 @@ import com.entreamigos.app.ui.components.PantallaCargando
 import com.entreamigos.app.ui.components.PantallaError
 import com.entreamigos.app.ui.components.estiloGrupo
 import com.entreamigos.app.ui.theme.MoradoGrupo
+import com.entreamigos.app.util.CurrencyFormatter
 import com.entreamigos.app.util.compartirInvitacion
 import com.entreamigos.app.util.compartirResumenGrupo
 import android.widget.Toast
@@ -93,14 +99,66 @@ fun GrupoDetailScreen(
     )
     val estado by viewModel.uiState.collectAsStateWithLifecycle()
     val conexion by viewModel.conexion.collectAsStateWithLifecycle()
+    val acciones by viewModel.acciones.collectAsStateWithLifecycle()
     var pestana by rememberSaveable { mutableIntStateOf(0) }
+    var dialogo by rememberSaveable { mutableStateOf<DialogoGrupo?>(null) }
     val uiState = (estado as? Resource.Success)?.data
+    val cerrarDialogo = {
+        dialogo = null
+        viewModel.descartarResultado()
+    }
+
+    LaunchedEffect(acciones.completada) { if (acciones.completada) cerrarDialogo() }
+    LaunchedEffect(acciones.grupoCerrado) { if (acciones.grupoCerrado) onVolver() }
+
+    when (dialogo) {
+        DialogoGrupo.AGREGAR_MIEMBRO -> DialogoAgregarMiembro(
+            ocupado = acciones.ocupado,
+            error = acciones.error,
+            onConfirmar = viewModel::agregarMiembro,
+            onCancelar = cerrarDialogo
+        )
+        DialogoGrupo.EDITAR -> uiState?.grupo?.let { grupo ->
+            DialogoEditarGrupo(
+                nombreInicial = grupo.nombre,
+                iconoInicial = grupo.icono,
+                ocupado = acciones.ocupado,
+                error = acciones.error,
+                onConfirmar = viewModel::actualizarGrupo,
+                onCancelar = cerrarDialogo
+            )
+        }
+        DialogoGrupo.SALIR -> DialogoConfirmacion(
+            titulo = "¿Salir del grupo?",
+            texto = textoSalida(uiState),
+            accion = "Salir",
+            ocupado = acciones.ocupado,
+            error = acciones.error,
+            onConfirmar = viewModel::salirDelGrupo,
+            onCancelar = cerrarDialogo
+        )
+        DialogoGrupo.ELIMINAR -> DialogoConfirmacion(
+            titulo = "¿Eliminar el grupo?",
+            texto = "Se borrarán el grupo, sus gastos y sus pagos para todos los integrantes. No se puede deshacer.",
+            accion = "Eliminar",
+            ocupado = acciones.ocupado,
+            error = acciones.error,
+            onConfirmar = viewModel::eliminarGrupo,
+            onCancelar = cerrarDialogo
+        )
+        null -> Unit
+    }
 
     IconosBarraDeEstado(claros = true)
 
     Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(modifier = Modifier.background(MoradoGrupo)) {
-            HeaderGrupo(uiState = uiState, onVolver = onVolver, onSincronizar = viewModel::refrescar)
+            HeaderGrupo(
+                uiState = uiState,
+                onVolver = onVolver,
+                onSincronizar = viewModel::refrescar,
+                onAbrirDialogo = { dialogo = it }
+            )
             if (uiState != null) {
                 TarjetaPestanas(seleccionada = pestana, onSeleccionar = { pestana = it })
             } else {
@@ -129,7 +187,11 @@ fun GrupoDetailScreen(
                         onRegistrarGastoClick = onRegistrarGastoClick,
                         onEditarGasto = onEditarGasto
                     )
-                    PestanaGrupo.SALDOS -> SaldosTab(uiState = actual.data, onLiquidar = viewModel::liquidarDeuda)
+                    PestanaGrupo.SALDOS -> SaldosTab(
+                        uiState = actual.data,
+                        onLiquidar = viewModel::liquidarDeuda,
+                        onDeshacerPago = viewModel::deshacerPago
+                    )
                     PestanaGrupo.ESTADISTICAS -> EstadisticasTab(uiState = actual.data)
                 }
             }
@@ -138,7 +200,24 @@ fun GrupoDetailScreen(
 }
 
 @Composable
-private fun HeaderGrupo(uiState: GrupoDetailUiState?, onVolver: () -> Unit, onSincronizar: () -> Unit) {
+private fun textoSalida(uiState: GrupoDetailUiState?): String {
+    val balance = uiState?.balanceUsuarioActual ?: 0.0
+    val aviso = when {
+        balance < -0.005 -> " Aún debes ${CurrencyFormatter.formatear(-balance)} en este grupo."
+        balance > 0.005 -> " Aún te deben ${CurrencyFormatter.formatear(balance)} en este grupo."
+        else -> ""
+    }
+    return "Dejarás de ver el grupo en tus dispositivos. Tus gastos se conservan para el resto, " +
+        "y podrás volver con el código de invitación.$aviso"
+}
+
+@Composable
+private fun HeaderGrupo(
+    uiState: GrupoDetailUiState?,
+    onVolver: () -> Unit,
+    onSincronizar: () -> Unit,
+    onAbrirDialogo: (DialogoGrupo) -> Unit
+) {
     val context = LocalContext.current
     var menuAbierto by remember { mutableStateOf(false) }
     Row(
@@ -198,6 +277,22 @@ private fun HeaderGrupo(uiState: GrupoDetailUiState?, onVolver: () -> Unit, onSi
                     }
                 )
                 DropdownMenuItem(
+                    text = { Text("Agregar integrante") },
+                    leadingIcon = { Icon(Icons.Outlined.GroupAdd, contentDescription = null) },
+                    onClick = {
+                        menuAbierto = false
+                        onAbrirDialogo(DialogoGrupo.AGREGAR_MIEMBRO)
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Editar grupo") },
+                    leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
+                    onClick = {
+                        menuAbierto = false
+                        onAbrirDialogo(DialogoGrupo.EDITAR)
+                    }
+                )
+                DropdownMenuItem(
                     text = { Text("Compartir resumen") },
                     leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
                     onClick = {
@@ -213,6 +308,24 @@ private fun HeaderGrupo(uiState: GrupoDetailUiState?, onVolver: () -> Unit, onSi
                         onSincronizar()
                     }
                 )
+                DropdownMenuItem(
+                    text = { Text("Salir del grupo") },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null) },
+                    onClick = {
+                        menuAbierto = false
+                        onAbrirDialogo(DialogoGrupo.SALIR)
+                    }
+                )
+                if (uiState?.puedeEliminar == true) {
+                    DropdownMenuItem(
+                        text = { Text("Eliminar grupo", color = MaterialTheme.colorScheme.error) },
+                        leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                        onClick = {
+                            menuAbierto = false
+                            onAbrirDialogo(DialogoGrupo.ELIMINAR)
+                        }
+                    )
+                }
             }
         }
     }

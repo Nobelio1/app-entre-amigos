@@ -1,6 +1,15 @@
 package com.entreamigos.app.ui.navigation
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import com.entreamigos.app.data.local.PreferenciasUsuario
+import com.entreamigos.app.notification.NotificationHelper
+import com.entreamigos.app.ui.screens.configuracion.ConfiguracionScreen
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.material3.Scaffold
@@ -39,8 +48,11 @@ fun EntreAmigosNavGraph(
     gastoRepository: GastoRepository,
     sincronizacionRepository: SincronizacionRepository,
     authRepository: AuthRepository,
+    preferencias: PreferenciasUsuario,
     navController: NavHostController = rememberNavController()
 ) {
+    PedirPermisoNotificaciones(preferencias)
+
     val backStackEntry by navController.currentBackStackEntryAsState()
     val scope = rememberCoroutineScope()
     var dialogoUnirse by rememberSaveable { mutableIntStateOf(0) }
@@ -97,6 +109,7 @@ fun EntreAmigosNavGraph(
                     onVerTodosGastosClick = { navegarATab(navController, "gastos") },
                     onNotificacionesClick = { navegarATab(navController, "gastos") },
                     onPerfilClick = { navegarATab(navController, Screen.Perfil.route) },
+                    onConfiguracionClick = { navController.navigate(Screen.Configuracion.route) },
                     onUnirseAGrupo = abrirUnirse,
                     onCerrarSesion = cerrarSesion
                 )
@@ -120,7 +133,16 @@ fun EntreAmigosNavGraph(
                 PerfilScreen(
                     authRepository = authRepository,
                     onUnirseAGrupo = abrirUnirse,
+                    onConfiguracion = { navController.navigate(Screen.Configuracion.route) },
                     onCerrarSesion = cerrarSesion
+                )
+            }
+
+            composable(Screen.Configuracion.route) {
+                ConfiguracionScreen(
+                    preferencias = preferencias,
+                    sincronizacionRepository = sincronizacionRepository,
+                    onVolver = { navController.popBackStack() }
                 )
             }
 
@@ -184,6 +206,24 @@ fun EntreAmigosNavGraph(
                     onCancelar = { navController.popBackStack() }
                 )
             }
+        }
+    }
+}
+
+/**
+ * Android 13+ exige pedir el permiso de notificaciones: se pide una sola vez al entrar (si el
+ * usuario no las desactivó). Si lo rechaza, se apagan en Configuración, desde donde puede volver a activarlas.
+ */
+@Composable
+private fun PedirPermisoNotificaciones(preferencias: PreferenciasUsuario) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    val contexto = LocalContext.current
+    val lanzador = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { concedido ->
+        if (!concedido) preferencias.cambiarNotificaciones(false)
+    }
+    LaunchedEffect(Unit) {
+        if (preferencias.notificaciones.value && !NotificationHelper.tienePermiso(contexto)) {
+            lanzador.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 }

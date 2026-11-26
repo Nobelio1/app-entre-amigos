@@ -1,5 +1,6 @@
 package com.entreamigos.backend.routes
 
+import com.entreamigos.backend.model.ActualizarPerfilRequest
 import com.entreamigos.backend.model.LoginGoogleRequest
 import com.entreamigos.backend.model.LoginRequest
 import com.entreamigos.backend.model.RegistroRequest
@@ -13,6 +14,7 @@ import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
+import io.ktor.server.routing.patch
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 
@@ -35,6 +37,11 @@ fun Route.rutasAuth(authService: AuthService) {
 
         authenticate(AUTH_JWT) {
             get("/yo") { call.respond(authService.obtener(call.usuarioId())) }
+
+            patch("/yo") {
+                val request = call.receive<ActualizarPerfilRequest>()
+                call.respond(authService.actualizarPerfil(call.usuarioId(), request))
+            }
         }
     }
 }

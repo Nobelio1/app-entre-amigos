@@ -4,7 +4,16 @@ App Android para dividir gastos en grupos (viajes, casas compartidas, salidas): 
 quién pagó, reparte en partes iguales y calcula quién le debe a quién con la menor cantidad
 de transferencias posible. Funciona sin conexión y se sincroniza con un backend propio.
 
-**Versión actual:** `0.75-beta` · Fase 3 de 4 (≈ 75 %)
+**Versión actual:** `1.0` · Fase 4 de 4 (100 %): producto terminado
+
+<p>
+  <img src="docs/capturas/02-inicio.png" width="200" alt="Inicio">
+  <img src="docs/capturas/03-grupo-resumen.png" width="200" alt="Resumen del grupo">
+  <img src="docs/capturas/04-grupo-saldos.png" width="200" alt="Saldos">
+  <img src="docs/capturas/05-menu-grupo.png" width="200" alt="Menú del grupo">
+</p>
+
+Más capturas en [`docs/capturas/`](docs/capturas).
 
 ## Integrantes
 - Rodrigo Gino Alejandro Castillo
@@ -20,8 +29,8 @@ de transferencias posible. Funciona sin conexión y se sincroniza con un backend
 |---|---|---|---|---|
 | 1 | 1–4 | App local: grupos, gastos, división, saldos, liquidación, notificaciones locales, compartir | 25 % | Completada |
 | 2 | 5–8 | Backend Ktor + PostgreSQL, sincronización offline-first, estados de carga/error/offline, UI fiel al mockup | 50 % | Completada |
-| **3** | **9–12** | **Autenticación, grupos compartidos entre dispositivos, edición/borrado, idempotencia** | **75 %** | **Completada** |
-| 4 | 13–16 | Pulido, pruebas de UI, despliegue y presentación como producto terminado | 100 % | Pendiente |
+| 3 | 9–12 | Autenticación, grupos compartidos entre dispositivos, edición/borrado, idempotencia | 75 % | Completada |
+| **4** | **13–16** | **Gestión completa de grupos, perfil, configuración, sincronización en segundo plano, pruebas de UI e integración** | **100 %** | **Completada** |
 
 ### Funcionalidades
 
@@ -47,6 +56,17 @@ de transferencias posible. Funciona sin conexión y se sincroniza con un backend
 | Editar / eliminar gastos (también offline) | 3 | ✔ |
 | Idempotencia en los POST (`Idempotency-Key`) | 3 | ✔ |
 | Cerrar sesión (borra los datos locales de la cuenta) | 3 | ✔ |
+| Agregar integrantes a un grupo existente (también offline) | 4 | ✔ |
+| Editar nombre e ícono del grupo | 4 | ✔ |
+| Salir de un grupo / eliminarlo (solo quien lo creó) | 4 | ✔ |
+| Deshacer un pago marcado por error (también offline) | 4 | ✔ |
+| Editar perfil (nombre y color del avatar) | 4 | ✔ |
+| Configuración: tema claro/oscuro/sistema, notificaciones, sincronización | 4 | ✔ |
+| Sincronización en segundo plano cada 15 min (WorkManager) | 4 | ✔ |
+| Notificación cuando otro integrante registra un gasto | 4 | ✔ |
+| Migración de Room v3 → v4 sin perder cambios pendientes | 4 | ✔ |
+| Pruebas de integración del backend (PostgreSQL real con Testcontainers) | 4 | ✔ |
+| Pruebas de UI instrumentadas (Compose) de extremo a extremo | 4 | ✔ |
 
 ---
 
@@ -70,54 +90,14 @@ tres gastos de ejemplo.
 - No se monta en `/docker-entrypoint-initdb.d` porque ahí Postgres lo ejecutaría antes de
   que Flyway cree las tablas.
 - Para volver a empezar con datos limpios: `docker compose down -v && docker compose up -d`.
-- Son credenciales de desarrollo: no usar este seed en un servidor público.
 
 ---
 
 ## Inicio de sesión con Google (Firebase)
 
-Servicio de Google integrado: **Firebase Authentication** con el proveedor Google.
-
-```
-App ──(Credential Manager)──► cuenta de Google ──► ID token de Google
-App ──signInWithCredential──► Firebase Auth ──► ID token de Firebase
-App ──POST /auth/google {idToken}──► API (verifica firma, proyecto y expiración
-                                      con las claves públicas de Google)
-API ──► JWT propio de EntreAmigos (el mismo que el login con contraseña)
-```
-
-- La primera vez se crea la cuenta con el nombre y email de Google. Si ya existía una cuenta
-  con ese email (verificado por Google), se vincula a ella.
-- Cerrar sesión en la app también cierra la sesión de Firebase, para poder elegir otra cuenta.
-- **Sin configurar Firebase todo sigue funcionando:** la app compila y el botón
-  “Continuar con Google” simplemente no aparece (y `POST /auth/google` responde `503`).
-
-### Pasos manuales (una sola vez)
-
-1. **Crear el proyecto** en <https://console.firebase.google.com> → *Agregar proyecto*
-   (Google Analytics es opcional).
-2. **Registrar la app Android** (ícono de Android en la página del proyecto):
-   - Nombre del paquete: `com.entreamigos.app`
-   - **SHA-1 del certificado de depuración** (obligatorio para el login con Google).
-     Se obtiene con `./gradlew signingReport` (variante `debug`, línea `SHA1`) o con
-     `keytool -list -v -keystore %USERPROFILE%\.android\debug.keystore -alias androiddebugkey -storepass android`.
-     Cada integrante tiene su propio keystore de debug: agreguen **el SHA-1 de cada PC**
-     en *Configuración del proyecto → Tus apps → Agregar huella digital*.
-3. **Habilitar Google** en *Authentication → Comenzar → Sign-in method → Google →
-   Habilitar*, elegir el correo de asistencia y guardar.
-4. **Descargar `app/google-services.json`** (*Configuración del proyecto → Tus apps*) **después**
-   del paso 3 (así incluye el *Web client ID*) y copiarlo en `app/google-services.json`.
-   Está en `.gitignore`: compártanlo por un canal privado (o que cada uno lo descargue
-   de la consola). Sin el archivo la app compila igual, pero sin el botón de Google.
-5. **Configurar el backend:** en `.env` poner `FIREBASE_PROJECT_ID=<ID del proyecto>`
-   (*Configuración del proyecto → General → ID del proyecto*) y ejecutar
-   `docker compose up -d api`. El log debe decir *“Inicio de sesión con Google habilitado”*.
-6. **Probar** en un dispositivo físico o en un emulador con imagen **Google Play** que tenga
-   una cuenta de Google agregada (*Ajustes → Cuentas*).
-
-Si aparece “No hay cuentas de Google disponibles” o un error `[28444]`/`DEVELOPER_ERROR`,
-casi siempre falta el SHA-1 del equipo en Firebase o el `app/google-services.json` es anterior
-a habilitar Google.
+El login con Google usa **Firebase Authentication**. Sin configurarlo todo funciona igual
+(el botón “Continuar con Google” simplemente no aparece). Para activarlo en una PC nueva,
+sigue la guía paso a paso: **[CONFIGURAR_FIREBASE.md](CONFIGURAR_FIREBASE.md)**.
 
 ---
 
@@ -143,7 +123,6 @@ curl -X POST http://localhost:8080/auth/login -H "Content-Type: application/json
 - La primera vez la imagen de la API tarda unos minutos en compilar; las siguientes usan caché.
 - Las tablas se crean solas al arrancar la API (Flyway aplica `V1__esquema_inicial.sql` y
   `V2__autenticacion_e_idempotencia.sql`) y luego se cargan los datos semilla.
-- Fuera de desarrollo define `JWT_SECRET` en `.env` con un valor largo y aleatorio.
 - Los datos persisten en el volumen `entreamigos_db_data`.
 
 | Acción | Comando |
@@ -174,18 +153,41 @@ DB_URL=jdbc:postgresql://localhost:5432/entreamigos DB_USER=entreamigos DB_PASSW
 3. Ejecutar la configuración `app` en un emulador.
 
 La app apunta a `http://10.0.2.2:8080/`, que es como el emulador ve el `localhost` de la
-máquina. Para usar un **dispositivo físico** o un servidor remoto, agrega en
-`local.properties` (no se versiona):
+máquina. Para usar un **teléfono físico** en la misma red Wi-Fi, agrega en
+`local.properties` (no se versiona) la IP de la PC:
 
 ```properties
-entreamigos.api.url.debug=http://192.168.1.50:8080/
-entreamigos.api.url.release=https://api.tu-dominio.com/
+entreamigos.api.url=http://192.168.1.50:8080/
 ```
 
-También se puede pasar por línea de comandos:
-`./gradlew assembleDebug -Pentreamigos.api.url.debug=http://192.168.1.50:8080/`.
-
-En debug se permite HTTP sin cifrar; en release solo HTTPS (salvo `10.0.2.2`/`localhost`).
-
 Si el backend no está levantado la app funciona igual en modo offline.
+
+### Sincronización y notificaciones
+
+- Cada cambio se guarda primero en Room y se sube en cuanto hay conexión.
+- Con la app cerrada, **WorkManager** sincroniza cada 15 minutos (con red). Si otro
+  integrante registró un gasto en uno de tus grupos, llega una notificación
+  “Nuevo gasto en …”. Ambas cosas se pueden apagar en **Configuración**.
+- Agregar integrantes, registrar/editar/borrar gastos, liquidar y deshacer pagos funcionan
+  sin conexión. Editar el grupo, salir, eliminarlo y editar el perfil necesitan conexión
+  (la app lo avisa).
+
+---
+
+## Pruebas
+
+| Suite | Comando | Qué cubre |
+|---|---|---|
+| Backend: unitarias + integración | `cd backend && ./gradlew test` | Cálculo de saldos, verificación de tokens de Google y **19 pruebas de la API completa** (auth, grupos, gastos, pagos, idempotencia, permisos) contra un PostgreSQL real que levanta **Testcontainers** en Docker. Sin Docker, las de integración se omiten. |
+| App: unitarias | `./gradlew :app:testDebugUnitTest` | `BalanceCalculator` y el manejo de errores HTTP de `RemoteDataSource`. |
+| App: instrumentadas (UI) | `./gradlew :app:connectedDebugAndroidTest` | 9 pruebas de extremo a extremo con la app real contra el backend de Docker: login/registro/cierre de sesión, ciclo de vida completo de un grupo (crear → gasto → saldo → liquidar → deshacer → agregar integrante → editar → eliminar), perfil y configuración, y sincronización entre dos dispositivos (incluida la notificación del worker). |
+
+Para las instrumentadas:
+
+1. `docker compose up -d` (el backend debe responder en `http://localhost:8080/health`).
+2. Un emulador con API 26+ encendido (se probaron en el AVD **Lite-A**, API 34). Conviene
+   desactivar las animaciones (*Opciones de desarrollador → Escalas de animación → No*).
+3. `./gradlew :app:connectedDebugAndroidTest`. Cada prueba crea su propia cuenta
+   (`ui-…@prueba.test`, `sync-…@prueba.test`), así que no tocan los datos semilla. Si el
+   backend no responde, se omiten.
 

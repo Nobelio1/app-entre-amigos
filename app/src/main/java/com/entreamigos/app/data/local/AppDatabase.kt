@@ -6,6 +6,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.entreamigos.app.data.local.dao.GastoDao
 import com.entreamigos.app.data.local.dao.GrupoDao
 import com.entreamigos.app.data.local.dao.MiembroDao
@@ -17,6 +19,7 @@ import com.entreamigos.app.data.local.entity.GastoParticipanteEntity
 import com.entreamigos.app.data.local.entity.GrupoEntity
 import com.entreamigos.app.data.local.entity.GrupoIcono
 import com.entreamigos.app.data.local.entity.MiembroEntity
+import com.entreamigos.app.data.local.entity.PagoEliminadoEntity
 import com.entreamigos.app.data.local.entity.PagoEntity
 
 class Converters {
@@ -40,11 +43,13 @@ class Converters {
         GastoEntity::class,
         GastoParticipanteEntity::class,
         PagoEntity::class,
-        GastoEliminadoEntity::class
+        GastoEliminadoEntity::class,
+        PagoEliminadoEntity::class
     ],
     // v3 (Fase 3): cuentas de usuario, idempotencia y borrados pendientes. Los datos locales
     // anteriores no tienen dueño, así que se descartan (fallbackToDestructiveMigration).
-    version = 3,
+    // v4 (Fase 4): creador del grupo y pagos deshechos pendientes; migra sin perder datos.
+    version = 4,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -56,6 +61,16 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun pagoDao(): PagoDao
 
     companion object {
+        val MIGRACION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE grupos ADD COLUMN creadoPor INTEGER")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS pagos_eliminados " +
+                        "(remoteId INTEGER NOT NULL, grupoRemoteId INTEGER NOT NULL, PRIMARY KEY(remoteId))"
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
@@ -66,6 +81,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "entreamigos_db"
                 )
+                    .addMigrations(MIGRACION_3_4)
                     .fallbackToDestructiveMigration()
                     .build()
                 INSTANCE = instancia

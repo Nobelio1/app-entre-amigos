@@ -9,11 +9,15 @@ import com.entreamigos.app.data.remote.ConectividadMonitor
 import com.entreamigos.app.data.remote.GoogleAuthCliente
 import com.entreamigos.app.data.remote.NetworkModule
 import com.entreamigos.app.data.remote.RemoteDataSource
+import com.entreamigos.app.data.sync.SincronizacionWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
-class AppContainer(context: Context) {
+class AppContainer(private val context: Context) {
 
     private val database = AppDatabase.getInstance(context)
 
@@ -21,7 +25,7 @@ class AppContainer(context: Context) {
 
     val sesionManager = SesionManager(context.applicationContext)
 
-    private val preferencias = PreferenciasUsuario(context.applicationContext)
+    val preferencias = PreferenciasUsuario(context.applicationContext)
 
     private val remoteDataSource = RemoteDataSource(
         NetworkModule.crearApi(
@@ -62,7 +66,8 @@ class AppContainer(context: Context) {
             gastoDao = database.gastoDao(),
             pagoDao = database.pagoDao(),
             sincronizacion = sincronizacionRepository,
-            sesion = sesionManager
+            sesion = sesionManager,
+            remoto = remoteDataSource
         )
     }
 
@@ -76,5 +81,19 @@ class AppContainer(context: Context) {
             sincronizacion = sincronizacionRepository,
             preferencias = preferencias
         )
+    }
+
+    /** Programa o cancela la sincronización periódica según haya sesión y lo elija el usuario. */
+    fun gestionarSincronizacionPeriodica() {
+        scopeAplicacion.launch {
+            combine(sesionManager.sesion, preferencias.sincronizacionSegundoPlano) { sesion, activa ->
+                sesion != null && activa
+            }
+                .distinctUntilChanged()
+                .collect { programar ->
+                    if (programar) SincronizacionWorker.programar(context.applicationContext)
+                    else SincronizacionWorker.cancelar(context.applicationContext)
+                }
+        }
     }
 }
