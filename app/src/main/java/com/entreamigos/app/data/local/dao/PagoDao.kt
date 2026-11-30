@@ -31,7 +31,6 @@ interface PagoDao {
     @Query("SELECT * FROM pagos WHERE id = :pagoId")
     suspend fun obtener(pagoId: Long): PagoEntity?
 
-    /** Quita los pagos ya sincronizados que el servidor dejó de devolver (alguien los deshizo). */
     @Query("DELETE FROM pagos WHERE grupoId = :grupoId AND sincronizado = 1 AND remoteId IS NOT NULL AND remoteId NOT IN (:remoteIdsVigentes)")
     suspend fun eliminarAusentes(grupoId: Long, remoteIdsVigentes: List<Long>)
 

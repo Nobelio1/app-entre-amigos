@@ -16,11 +16,6 @@ import com.entreamigos.app.notification.NotificationHelper
 import com.entreamigos.app.util.CurrencyFormatter
 import java.util.concurrent.TimeUnit
 
-/**
- * Sincroniza cada [INTERVALO_MINUTOS] aunque la app esté cerrada: sube los cambios hechos sin
- * conexión y descarga lo que registraron los demás integrantes, avisando con una notificación
- * de los gastos nuevos de otros (si el usuario las tiene activadas).
- */
 class SincronizacionWorker(contexto: Context, parametros: WorkerParameters) : CoroutineWorker(contexto, parametros) {
 
     override suspend fun doWork(): Result {
@@ -32,7 +27,6 @@ class SincronizacionWorker(contexto: Context, parametros: WorkerParameters) : Co
         }
         return when {
             resultado is Resource.Success -> Result.success()
-            // Sin red o servidor caído: WorkManager reintenta con espera exponencial
             resultado is Resource.Error && (resultado.tipo == TipoError.SIN_CONEXION || resultado.tipo == TipoError.SERVIDOR) ->
                 Result.retry()
             else -> Result.success()

@@ -20,6 +20,10 @@ import com.entreamigos.app.data.remote.dto.SaldosDto
 import com.entreamigos.app.data.remote.dto.SesionDto
 import com.entreamigos.app.data.remote.dto.UnirseGrupoRequest
 import com.entreamigos.app.data.remote.dto.UsuarioDto
+import com.entreamigos.app.data.remote.dto.BoletaLeidaDto
+import com.entreamigos.app.data.remote.dto.GastoInterpretadoDto
+import com.entreamigos.app.data.remote.dto.InterpretarGastoRequest
+import com.entreamigos.app.data.remote.dto.LeerBoletaRequest
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
@@ -30,17 +34,11 @@ import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 
-/**
- * Contrato del backend (ver backend/API.md). El token JWT lo agrega el interceptor de
- * [NetworkModule]; los POST que crean recursos llevan `Idempotency-Key` para que un
- * reintento tras perder la respuesta no duplique datos.
- */
 interface EntreAmigosApi {
 
     @POST("auth/login")
     suspend fun login(@Body request: LoginRequest): SesionDto
 
-    /** Canjea el ID token de Firebase (login con Google) por el JWT propio de la API. */
     @POST("auth/google")
     suspend fun loginConGoogle(@Body request: LoginGoogleRequest): SesionDto
 
@@ -68,7 +66,6 @@ interface EntreAmigosApi {
     @PATCH("grupos/{id}")
     suspend fun actualizarGrupo(@Path("id") grupoId: Long, @Body request: ActualizarGrupoRequest): GrupoDto
 
-    /** Solo quien creó el grupo puede eliminarlo (403 para el resto). */
     @DELETE("grupos/{id}")
     suspend fun eliminarGrupo(@Path("id") grupoId: Long)
 
@@ -133,4 +130,10 @@ interface EntreAmigosApi {
     companion object {
         const val IDEMPOTENCY_KEY = "Idempotency-Key"
     }
+
+    @POST("ia/boleta")
+    suspend fun leerBoleta(@Body request: LeerBoletaRequest): BoletaLeidaDto
+
+    @POST("ia/gasto-texto")
+    suspend fun interpretarGasto(@Body request: InterpretarGastoRequest): GastoInterpretadoDto
 }

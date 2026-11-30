@@ -89,7 +89,6 @@ class GrupoApiTest {
         val visto = union.body<GrupoDto>()
         assertEquals(libre.id, visto.miembros.single { it.esUsuarioActual }.id)
 
-        // Otro intento de vincular el mismo integrante: 409
         val otro = cliente.registrar("Otro")
         val choque = cliente.post("/grupos/unirse") {
             bearerAuth(otro.token)

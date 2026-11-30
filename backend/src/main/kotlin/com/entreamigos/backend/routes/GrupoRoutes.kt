@@ -25,7 +25,6 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.ktor.server.routing.route
 
-/** Rutas de grupos; deben registrarse dentro de un bloque `authenticate`. */
 fun Route.rutasGrupos(grupoService: GrupoService, gastoService: GastoService) {
     route("/grupos") {
         get { call.respond(grupoService.listar(call.usuarioId())) }
@@ -120,7 +119,6 @@ fun Route.rutasGrupos(grupoService: GrupoService, gastoService: GastoService) {
     }
 }
 
-/** 201 si se creó el recurso; 200 + `Idempotent-Replayed: true` si es un reintento. */
 private suspend inline fun <reified T : Any> ApplicationCall.responderCreado(resultado: Creado<T>) {
     if (resultado.nuevo) {
         respond(HttpStatusCode.Created, resultado.valor)

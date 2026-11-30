@@ -61,10 +61,6 @@ class GrupoRepository(
         return grupoId
     }
 
-    /**
-     * Agrega un integrante (sin cuenta) a un grupo existente. Funciona sin conexión: queda
-     * pendiente y se sube con `POST /grupos/{id}/miembros`.
-     */
     suspend fun agregarMiembro(grupoId: Long, nombre: String): Resource<Unit> {
         val limpio = nombre.trim()
         if (limpio.isEmpty()) return Resource.Error("Escribe el nombre del integrante", TipoError.SOLICITUD_INVALIDA)
@@ -87,10 +83,6 @@ class GrupoRepository(
         return Resource.Success(Unit)
     }
 
-    /**
-     * Cambia nombre e ícono. Si el grupo aún no llegó al servidor basta con editarlo aquí (el
-     * POST pendiente llevará los datos nuevos); si ya está, el cambio necesita conexión.
-     */
     suspend fun actualizarGrupo(grupoId: Long, nombre: String, icono: GrupoIcono): Resource<Unit> {
         val limpio = nombre.trim()
         if (limpio.isEmpty()) return Resource.Error("El nombre del grupo es obligatorio", TipoError.SOLICITUD_INVALIDA)
@@ -113,18 +105,12 @@ class GrupoRepository(
         }
     }
 
-    /** Solo quien creó el grupo puede eliminarlo (los grupos que aún no se subieron, siempre). */
     fun puedeEliminar(grupo: GrupoEntity): Boolean =
         grupo.remoteId == null || grupo.creadoPor == null || grupo.creadoPor == sesion.sesion.value?.usuarioId
 
-    /** Elimina el grupo para todos sus integrantes, con sus gastos y pagos. */
     suspend fun eliminarGrupo(grupoId: Long): Resource<Unit> =
         quitarGrupo(grupoId, "Necesitas conexión para eliminar el grupo") { eliminarGrupo(it) }
 
-    /**
-     * Sale del grupo: en el servidor tu integrante se conserva (sin cuenta) para no alterar los
-     * saldos del resto, y el grupo desaparece de este dispositivo.
-     */
     suspend fun salirDelGrupo(grupoId: Long): Resource<Unit> =
         quitarGrupo(grupoId, "Necesitas conexión para salir del grupo") { salirDelGrupo(it) }
 
@@ -137,7 +123,6 @@ class GrupoRepository(
         val remoteId = grupo.remoteId
         if (remoteId != null) {
             val r = remoto.llamar { llamada(remoteId) }
-            // 404: el grupo ya no existe en el servidor, el objetivo se cumplió igual
             if (r is Resource.Error && r.tipo != TipoError.NO_ENCONTRADO) {
                 return@sinSincronizarALaVez r.conMensajeSinConexion(mensajeSinConexion)
             }
@@ -203,10 +188,8 @@ class GrupoRepository(
             )
         }
 
-    /** Primer nombre del usuario autenticado, para el saludo de inicio. */
     fun observarNombreUsuarioActual(): Flow<String?> = sesion.sesion.map { it?.primerNombre }
 
-    /** Nombre con el que el usuario aparece por defecto al crear un grupo. */
     fun nombreUsuarioActual(): String? = sesion.sesion.value?.nombre
 
     companion object {

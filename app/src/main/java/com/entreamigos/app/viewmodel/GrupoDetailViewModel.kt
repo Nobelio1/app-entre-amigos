@@ -32,7 +32,6 @@ data class GrupoDetailUiState(
     val deudas: List<Deuda> = emptyList(),
     val estadisticas: List<EstadisticaCategoria> = emptyList(),
     val pagos: List<Pago> = emptyList(),
-    /** Solo quien creó el grupo puede eliminarlo. */
     val puedeEliminar: Boolean = false
 ) {
     val balanceUsuarioActual: Double
@@ -59,9 +58,7 @@ data class GrupoDetailUiState(
 data class AccionesGrupoState(
     val ocupado: Boolean = false,
     val error: String? = null,
-    /** La última acción terminó bien (para cerrar su diálogo). */
     val completada: Boolean = false,
-    /** Saliste del grupo o lo eliminaste: hay que volver atrás. */
     val grupoCerrado: Boolean = false
 )
 
@@ -103,7 +100,6 @@ class GrupoDetailViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EstadoConexion())
 
     private val _acciones = MutableStateFlow(AccionesGrupoState())
-    /** Estado de las acciones del menú (agregar integrante, editar, salir, eliminar). */
     val acciones: StateFlow<AccionesGrupoState> = _acciones.asStateFlow()
 
     fun refrescar() = sincronizacion.sincronizarEnSegundoPlano()
@@ -121,7 +117,6 @@ class GrupoDetailViewModel(
         viewModelScope.launch { gastoRepository.deshacerPago(pago.id) }
     }
 
-    /** La UI cerró el diálogo: se olvida el error y el "listo" de la última acción. */
     fun descartarResultado() = _acciones.update { it.copy(error = null, completada = false) }
 
     private fun ejecutar(

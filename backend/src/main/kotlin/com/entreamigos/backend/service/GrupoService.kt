@@ -23,7 +23,6 @@ import org.jetbrains.exposed.sql.update
 
 class GrupoService {
 
-    /** Grupos en los que el usuario es miembro. */
     suspend fun listar(usuarioId: Long): List<GrupoDto> = consulta {
         val grupoIds = Miembros.select(Miembros.grupoId)
             .where { Miembros.usuarioId eq usuarioId }
@@ -55,7 +54,6 @@ class GrupoService {
         val miembros = request.miembros.map { it.normalizado() }
         validar(miembros.size >= 2) { "Un grupo necesita al menos 2 miembros" }
         validar(miembros.count { it.esUsuarioActual } <= 1) { "Solo un miembro puede ser el usuario actual" }
-        // El creador queda vinculado al miembro marcado como usuario actual (o al primero)
         val indiceCreador = miembros.indexOfFirst { it.esUsuarioActual }.takeIf { it >= 0 } ?: 0
 
         return crearIdempotente(
@@ -123,7 +121,6 @@ class GrupoService {
         )
     }
 
-    /** Cambia nombre, ícono y/o color. Cualquier integrante con cuenta puede hacerlo. */
     suspend fun actualizar(grupoId: Long, request: ActualizarGrupoRequest, usuarioId: Long): GrupoDto {
         val nombre = request.nombre?.trim()
         nombre?.let {
@@ -147,10 +144,6 @@ class GrupoService {
         }
     }
 
-    /**
-     * Elimina el grupo con todos sus gastos y pagos. Solo puede hacerlo quien lo creó
-     * (o cualquier integrante si esa cuenta ya no existe).
-     */
     suspend fun eliminar(grupoId: Long, usuarioId: Long) = consulta {
         miembrosConAcceso(grupoId, usuarioId)
         val creador = Grupos.selectAll().where { Grupos.id eq grupoId }.single()[Grupos.creadoPor]
@@ -160,11 +153,6 @@ class GrupoService {
         Grupos.deleteWhere { Grupos.id eq grupoId }
     }
 
-    /**
-     * Desvincula la cuenta de su integrante: el integrante (y su historial) se conserva para
-     * que los saldos del resto no cambien, y otra persona podría volver a vincularse con él.
-     * Si nadie más con cuenta queda en el grupo, el grupo se elimina.
-     */
     suspend fun salir(grupoId: Long, usuarioId: Long) = consulta {
         miembrosConAcceso(grupoId, usuarioId)
         Miembros.update({ (Miembros.grupoId eq grupoId) and (Miembros.usuarioId eq usuarioId) }) {
@@ -176,7 +164,6 @@ class GrupoService {
         if (!quedanCuentas) Grupos.deleteWhere { Grupos.id eq grupoId }
     }
 
-    /** Vista previa de un grupo a partir de su código, para elegir con qué miembro unirse. */
     suspend fun verInvitacion(codigo: String): InvitacionDto = consulta {
         val grupo = grupoPorCodigo(codigo)
         val grupoId = grupo[Grupos.id]
@@ -199,11 +186,6 @@ class GrupoService {
         )
     }
 
-    /**
-     * Une al usuario a un grupo. Si indica [UnirseGrupoRequest.miembroId] se vincula a ese
-     * integrante (debe estar libre); si no, se reutiliza un integrante libre con su mismo
-     * nombre o se crea uno nuevo. Repetir la operación es inofensivo.
-     */
     suspend fun unirse(request: UnirseGrupoRequest, usuarioId: Long): Creado<GrupoDto> = consulta {
         val grupoId = grupoPorCodigo(request.codigo)[Grupos.id]
         val miembros = Miembros.selectAll().where { Miembros.grupoId eq grupoId }.toList()
@@ -240,10 +222,6 @@ class GrupoService {
         Creado(obtenerEnTransaccion(grupoId, usuarioId), nuevo = true)
     }
 
-    /**
-     * Debe llamarse dentro de una transacción. Devuelve los miembros del grupo si el
-     * usuario pertenece a él; 404 si el grupo no existe y 403 si no es miembro.
-     */
     fun miembrosConAcceso(grupoId: Long, usuarioId: Long): List<MiembroDto> {
         val miembros = miembrosDe(grupoId, usuarioId)
             ?: throw RecursoNoEncontradoException("Grupo $grupoId no encontrado")
@@ -307,7 +285,6 @@ class GrupoService {
     companion object {
         private val COLOR_HEX = Regex("^#[0-9A-Fa-f]{6}$")
         private const val LONGITUD_CODIGO = 6
-        // Sin caracteres ambiguos (0/O, 1/I/L)
         private const val ALFABETO_CODIGO = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
         const val CLAVE_REUTILIZADA = "La Idempotency-Key ya se usó para otro recurso"
 

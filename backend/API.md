@@ -349,6 +349,54 @@ Los campos que no aplican a un tipo (`acreedorId` en gastos, `categoria` en pago
 
 ---
 
+## Asistente de IA
+
+Atajos para completar el formulario de "Registrar gasto" con un modelo de IA: Gemini
+(`IA_PROVEEDOR=gemini`, por defecto, capa gratuita, modelo `gemini-3.5-flash-lite`) o Claude
+(`IA_PROVEEDOR=claude`, modelo `claude-haiku-5-5`); `IA_MODELO` cambia el modelo. **Solo sugieren datos**: no guardan nada; la app
+los vuelca en el formulario y la persona confirma con "Guardar gasto". Requieren sesión.
+Toda respuesta del modelo se valida en el servidor (categoría conocida, ids de la lista
+enviada, monto positivo con 2 decimales).
+
+Errores comunes: `400` entrada inválida; `503` el servidor no tiene la clave del proveedor
+(`GEMINI_API_KEY` / `ANTHROPIC_API_KEY`), la clave es inválida, se agotó la cuota gratuita, no
+hay internet o el servicio está saturado (el mensaje lo indica). Tiempo típico de respuesta: 2-6 s.
+
+### `POST /ia/boleta`
+Foto de una boleta, factura o ticket en base64 (sin el prefijo `data:`; máx. 3,5 MB; la app la
+reduce a 1568 px y JPEG antes de enviarla).
+```json
+{ "imagenBase64": "/9j/4AAQSkZJRgABAQ…", "tipoMime": "image/jpeg" }
+```
+`tipoMime`: `image/jpeg`, `image/png` o `image/webp`. `200` →
+```json
+{ "descripcion": "Pollería El Buen Sabor", "monto": 105.4, "categoria": "COMIDA", "aviso": null }
+```
+`monto` es el **total pagado** (con IGV) o `null` si no se pudo leer; en ese caso `aviso`
+explica qué revisar.
+
+### `POST /ia/gasto-texto`
+Gasto escrito en lenguaje natural más los integrantes del grupo **con los ids que usa la app**
+(los de Room): el servidor no los busca en la base, solo responde con ids de esa lista. Así
+funciona también con grupos que aún no se sincronizaron.
+```json
+{
+  "texto": "Pagué 120 de la cena entre Moisés, Marycielo y yo",
+  "miembros": [
+    { "id": 1, "nombre": "Gino", "esUsuarioActual": true },
+    { "id": 2, "nombre": "Moisés" },
+    { "id": 3, "nombre": "Marycielo" },
+    { "id": 4, "nombre": "Maciel" }
+  ]
+}
+```
+`texto`: 3-500 caracteres; `miembros`: 1-50, ids únicos. `200` →
+```json
+{ "descripcion": "Cena", "monto": 120.0, "categoria": "COMIDA", "pagadoPorId": 1, "participantesIds": [1, 2, 3], "aviso": null }
+```
+Si el texto no dice quién pagó, `pagadoPorId` es quien escribe; si no dice entre quiénes,
+`participantesIds` son todos. Un nombre que no está en el grupo se ignora y se menciona en `aviso`.
+
 ## Limitaciones conocidas
 
 - Edición concurrente: gana la última escritura (no hay control de versiones en el servidor).

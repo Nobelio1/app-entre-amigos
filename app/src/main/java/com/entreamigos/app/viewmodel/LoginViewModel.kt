@@ -35,7 +35,6 @@ class LoginViewModel(private val authRepository: AuthRepository) : ViewModel() {
 
     val googleDisponible: Boolean get() = authRepository.googleDisponible
 
-    /** [contextoActividad] solo se usa durante la llamada (no se guarda en el ViewModel). */
     fun continuarConGoogle(contextoActividad: Context) {
         if (_uiState.value.ocupado) return
         _uiState.update { it.copy(cargandoGoogle = true, errorGeneral = null) }
@@ -85,14 +84,12 @@ class LoginViewModel(private val authRepository: AuthRepository) : ViewModel() {
             } else {
                 authRepository.iniciarSesion(estado.email, estado.password)
             }
-            // En caso de éxito la sesión cambia y la raíz de la app navega sola al inicio
             val error = (resultado as? Resource.Error)?.let { e ->
                 if (e.tipo == TipoError.SIN_CONEXION) "Sin conexión con el servidor. Necesitas internet para iniciar sesión."
                 else e.mensaje
             }
             _uiState.update {
                 if (error != null) it.copy(cargando = false, errorGeneral = error)
-                // Al cerrar sesión se vuelve a esta pantalla: debe mostrar "Inicia sesión" con el email listo
                 else it.copy(cargando = false, errorGeneral = null, password = "", nombre = "", modoRegistro = false)
             }
         }

@@ -26,7 +26,6 @@ data class Deuda(
     val monto: Double
 )
 
-/** Liquidación registrada ("deudor le pagó a acreedor"); se puede deshacer. */
 data class Pago(
     val id: Long,
     val deudor: Miembro,

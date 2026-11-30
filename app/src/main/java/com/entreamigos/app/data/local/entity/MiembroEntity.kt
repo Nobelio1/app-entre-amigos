@@ -27,7 +27,6 @@ data class MiembroEntity(
     val colorAvatarHex: String = "#7E57C2",
     val remoteId: Long? = null,
     val sincronizado: Boolean = false,
-    /** Cuenta vinculada a este integrante (null = integrante sin cuenta). */
     val usuarioId: Long? = null,
     val idempotencyKey: String = UUID.randomUUID().toString()
 )

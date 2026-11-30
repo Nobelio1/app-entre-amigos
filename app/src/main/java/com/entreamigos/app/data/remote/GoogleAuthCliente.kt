@@ -10,6 +10,7 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseApp
@@ -20,24 +21,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 
 sealed interface ResultadoGoogle {
-    /** ID token de Firebase listo para enviarse al backend (`POST /auth/google`). */
     data class Token(val idTokenFirebase: String) : ResultadoGoogle
     data object Cancelado : ResultadoGoogle
     data class Error(val mensaje: String, val sinConexion: Boolean = false) : ResultadoGoogle
 }
 
-/**
- * "Continuar con Google":
- *  1. Credential Manager muestra el selector de cuentas de Google y devuelve un ID token de Google.
- *  2. Con ese token se inicia sesión en Firebase Authentication.
- *  3. Firebase entrega su propio ID token, que el backend verifica para emitir el JWT de la app.
- *
- * Depende de `app/google-services.json`; si no está, [disponible] es false y el botón no se muestra.
- */
 class GoogleAuthCliente(private val context: Context) {
 
-    /** OAuth "Web client ID" que el plugin google-services genera como recurso string. */
-    @SuppressLint("DiscouragedApi") // el recurso solo existe si google-services.json está presente
+    @SuppressLint("DiscouragedApi")
     private val webClientId: String? =
         context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
             .takeIf { it != 0 }
@@ -47,18 +38,29 @@ class GoogleAuthCliente(private val context: Context) {
     val disponible: Boolean
         get() = webClientId != null && FirebaseApp.getApps(context).isNotEmpty()
 
-    /** [contextoActividad] debe ser la Activity: Credential Manager muestra UI sobre ella. */
     suspend fun obtenerToken(contextoActividad: Context): ResultadoGoogle {
         val clientId = webClientId
         if (clientId == null || !disponible) {
             return ResultadoGoogle.Error("El inicio de sesión con Google no está configurado en esta compilación")
         }
 
+        val gestor = CredentialManager.create(contextoActividad)
+        suspend fun pedir(opcion: androidx.credentials.CredentialOption) =
+            gestor.getCredential(contextoActividad, GetCredentialRequest.Builder().addCredentialOption(opcion).build()).credential
+
         val credencial = try {
-            val solicitud = GetCredentialRequest.Builder()
-                .addCredentialOption(GetSignInWithGoogleOption.Builder(clientId).build())
-                .build()
-            CredentialManager.create(contextoActividad).getCredential(contextoActividad, solicitud).credential
+            try {
+                pedir(GetSignInWithGoogleOption.Builder(clientId).build())
+            } catch (e: NoCredentialException) {
+                Log.i(TAG, "Sign in with Google no disponible; se reintenta con GetGoogleIdOption")
+                pedir(
+                    GetGoogleIdOption.Builder()
+                        .setServerClientId(clientId)
+                        .setFilterByAuthorizedAccounts(false)
+                        .setAutoSelectEnabled(false)
+                        .build()
+                )
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: GetCredentialCancellationException) {
@@ -94,7 +96,6 @@ class GoogleAuthCliente(private val context: Context) {
         }
     }
 
-    /** Cierra la sesión de Firebase y olvida la cuenta elegida, para poder escoger otra la próxima vez. */
     suspend fun cerrarSesion() {
         if (!disponible) return
         FirebaseAuth.getInstance().signOut()

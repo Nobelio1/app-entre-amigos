@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import com.entreamigos.app.data.repository.AsistenteIaRepository
 import com.entreamigos.app.data.repository.AuthRepository
 import com.entreamigos.app.ui.screens.grupos.UnirseGrupoDialog
 import kotlinx.coroutines.launch
@@ -49,6 +50,7 @@ fun EntreAmigosNavGraph(
     sincronizacionRepository: SincronizacionRepository,
     authRepository: AuthRepository,
     preferencias: PreferenciasUsuario,
+    asistenteIaRepository: AsistenteIaRepository,
     navController: NavHostController = rememberNavController()
 ) {
     PedirPermisoNotificaciones(preferencias)
@@ -183,6 +185,7 @@ fun EntreAmigosNavGraph(
                     grupoId = grupoId,
                     grupoRepository = grupoRepository,
                     gastoRepository = gastoRepository,
+                    asistenteIaRepository = asistenteIaRepository,
                     onGastoRegistrado = { navController.popBackStack() },
                     onCancelar = { navController.popBackStack() }
                 )
@@ -202,6 +205,7 @@ fun EntreAmigosNavGraph(
                     gastoId = gastoId,
                     grupoRepository = grupoRepository,
                     gastoRepository = gastoRepository,
+                    asistenteIaRepository = asistenteIaRepository,
                     onGastoRegistrado = { navController.popBackStack() },
                     onCancelar = { navController.popBackStack() }
                 )
@@ -210,10 +214,6 @@ fun EntreAmigosNavGraph(
     }
 }
 
-/**
- * Android 13+ exige pedir el permiso de notificaciones: se pide una sola vez al entrar (si el
- * usuario no las desactivó). Si lo rechaza, se apagan en Configuración, desde donde puede volver a activarlas.
- */
 @Composable
 private fun PedirPermisoNotificaciones(preferencias: PreferenciasUsuario) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return

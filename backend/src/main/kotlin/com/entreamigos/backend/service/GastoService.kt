@@ -75,7 +75,6 @@ class GastoService(private val grupoService: GrupoService) {
         )
     }
 
-    /** Reemplaza todos los datos del gasto y recalcula el reparto en partes iguales. */
     suspend fun actualizarGasto(grupoId: Long, gastoId: Long, request: CrearGastoRequest, usuarioId: Long): GastoDto {
         val datos = request.validado()
         return consulta {
@@ -143,7 +142,6 @@ class GastoService(private val grupoService: GrupoService) {
         )
     }
 
-    /** Deshace una liquidación registrada por error: los saldos vuelven a como estaban. */
     suspend fun eliminarPago(grupoId: Long, pagoId: Long, usuarioId: Long) = consulta {
         miembrosOFallar(grupoId, usuarioId)
         val filas = Pagos.deleteWhere { (Pagos.id eq pagoId) and (Pagos.grupoId eq grupoId) }

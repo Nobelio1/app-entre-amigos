@@ -60,11 +60,9 @@ interface GastoDao {
     @Query("SELECT * FROM gastos WHERE id = :gastoId")
     suspend fun obtener(gastoId: Long): GastoEntity?
 
-    /** El servidor ya creó el gasto pero hubo otra edición local después: sigue pendiente (PUT). */
     @Query("UPDATE gastos SET remoteId = :remoteId WHERE id = :gastoId")
     suspend fun asignarRemoteId(gastoId: Long, remoteId: Long)
 
-    /** Quita los gastos ya sincronizados que el servidor dejó de devolver (otro dispositivo los borró). */
     @Query("DELETE FROM gastos WHERE grupoId = :grupoId AND sincronizado = 1 AND remoteId IS NOT NULL AND remoteId NOT IN (:remoteIdsVigentes)")
     suspend fun eliminarAusentes(grupoId: Long, remoteIdsVigentes: List<Long>)
 

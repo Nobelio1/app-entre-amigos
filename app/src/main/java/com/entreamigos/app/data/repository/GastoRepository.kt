@@ -69,16 +69,11 @@ class GastoRepository(
         return gastoId
     }
 
-    /** Gasto tal como está guardado, con los ids de sus participantes (para el formulario de edición). */
     suspend fun obtenerGastoParaEditar(gastoId: Long): Pair<GastoEntity, List<Long>>? {
         val gasto = gastoDao.obtener(gastoId) ?: return null
         return gasto to gastoDao.obtenerParticipantes(gastoId).map { it.miembroId }
     }
 
-    /**
-     * Edita un gasto en Room y lo marca pendiente: si ya existía en el servidor se enviará
-     * con PUT, si no, el POST pendiente llevará los datos nuevos.
-     */
     suspend fun actualizarGasto(
         gastoId: Long,
         descripcion: String,
@@ -113,7 +108,6 @@ class GastoRepository(
         sincronizacion.subirPendientesEnSegundoPlano()
     }
 
-    /** Borra el gasto localmente al instante y, si ya estaba en el servidor, deja pendiente el DELETE. */
     suspend fun eliminarGasto(gastoId: Long) {
         database.withTransaction {
             val gasto = gastoDao.obtener(gastoId) ?: return@withTransaction
@@ -183,7 +177,6 @@ class GastoRepository(
         sincronizacion.subirPendientesEnSegundoPlano()
     }
 
-    /** Pagos del grupo, del más reciente al más antiguo, con los nombres de deudor y acreedor. */
     fun observarPagosDeGrupo(grupoId: Long): Flow<List<Pago>> =
         combine(pagoDao.observarPagos(grupoId), miembroDao.observarMiembros(grupoId)) { pagos, miembros ->
             val miembroPorId = miembros.associateBy { it.id }
@@ -198,10 +191,6 @@ class GastoRepository(
             }
         }
 
-    /**
-     * Deshace una liquidación marcada por error. Igual que al borrar un gasto: desaparece en el
-     * acto y, si ya estaba en el servidor, el `DELETE` queda pendiente hasta que haya conexión.
-     */
     suspend fun deshacerPago(pagoId: Long) {
         database.withTransaction {
             val pago = pagoDao.obtener(pagoId) ?: return@withTransaction
@@ -215,7 +204,6 @@ class GastoRepository(
         sincronizacion.subirPendientesEnSegundoPlano()
     }
 
-    /** Ajuste del usuario: avisar con una notificación al registrar un gasto. */
     val notificacionesActivas: Boolean get() = preferencias.notificaciones.value
 
     fun observarActividadGlobal(): Flow<List<ActividadItem>> =

@@ -2,6 +2,7 @@ package com.entreamigos.backend.api
 
 import com.entreamigos.backend.db.ConfigBaseDatos
 import com.entreamigos.backend.db.DatabaseFactory
+import com.entreamigos.backend.ia.ModeloIa
 import com.entreamigos.backend.model.CrearGrupoRequest
 import com.entreamigos.backend.model.CrearMiembroRequest
 import com.entreamigos.backend.model.GrupoDto
@@ -30,11 +31,6 @@ import org.testcontainers.containers.PostgreSQLContainer
 import java.util.UUID
 import kotlin.test.assertEquals
 
-/**
- * Levanta una sola vez (para toda la corrida) un PostgreSQL en Docker con Testcontainers,
- * aplica las migraciones reales de Flyway y monta la API sobre él. Si no hay Docker las
- * pruebas de integración se omiten en lugar de fallar.
- */
 object ApiDePrueba {
 
     private val tokens = ServicioTokens(
@@ -57,13 +53,11 @@ object ApiDePrueba {
         true
     }
 
-    /** Ejecuta [bloque] contra la API con un cliente que ya serializa JSON. */
-    fun probar(bloque: suspend ApplicationTestBuilder.(HttpClient) -> Unit) {
+    fun probar(modeloIa: ModeloIa? = null, bloque: suspend ApplicationTestBuilder.(HttpClient) -> Unit) {
         assumeTrue(baseDeDatos, "Docker no está disponible: se omiten las pruebas de integración")
         testApplication {
-            // Sin esto se cargaría application.conf, cuyo módulo se conecta a la base de desarrollo
             environment { config = MapApplicationConfig() }
-            application { moduloApi(tokens) }
+            application { moduloApi(tokens, modeloIa = modeloIa) }
             val cliente = createClient { install(ContentNegotiation) { json() } }
             bloque(cliente)
         }
@@ -77,7 +71,6 @@ inline fun <reified T> HttpRequestBuilder.json(cuerpo: T) {
 
 const val PASSWORD_PRUEBA = "clave-segura-123"
 
-/** Registra una cuenta nueva con email único y devuelve su sesión. */
 suspend fun HttpClient.registrar(nombre: String = "Persona Prueba"): SesionDto {
     val respuesta = post("/auth/registro") {
         json(RegistroRequest(nombre, "${UUID.randomUUID()}@prueba.test", PASSWORD_PRUEBA))

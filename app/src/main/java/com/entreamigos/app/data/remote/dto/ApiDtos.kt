@@ -165,3 +165,30 @@ data class ActividadDto(
     val categoria: String? = null,
     val numeroParticipantes: Int? = null
 )
+
+@Serializable
+data class LeerBoletaRequest(val imagenBase64: String, val tipoMime: String)
+
+@Serializable
+data class BoletaLeidaDto(
+    val descripcion: String,
+    val monto: Double? = null,
+    val categoria: String = "OTROS",
+    val aviso: String? = null
+)
+
+@Serializable
+data class MiembroIaDto(val id: Long, val nombre: String, val esUsuarioActual: Boolean = false)
+
+@Serializable
+data class InterpretarGastoRequest(val texto: String, val miembros: List<MiembroIaDto>)
+
+@Serializable
+data class GastoInterpretadoDto(
+    val descripcion: String,
+    val monto: Double? = null,
+    val categoria: String = "OTROS",
+    val pagadoPorId: Long? = null,
+    val participantesIds: List<Long> = emptyList(),
+    val aviso: String? = null
+)

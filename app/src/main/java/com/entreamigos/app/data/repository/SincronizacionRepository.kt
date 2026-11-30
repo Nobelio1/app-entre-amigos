@@ -39,16 +39,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** Gasto que otro integrante registró desde su dispositivo (se usa para notificar). */
 data class GastoNuevo(val grupo: String, val descripcion: String, val monto: Double, val pagadoPor: String)
 
-/**
- * Sincronización offline-first:
- *  1. **Subida** de lo pendiente en Room: altas (POST con `Idempotency-Key`), ediciones de
- *     gastos (PUT) y borrados de gastos y pagos (DELETE).
- *  2. **Descarga** de los grupos del usuario con upsert por `remoteId`, quitando lo que el
- *     servidor ya no devuelve (gastos borrados en otro dispositivo, grupos que dejó).
- */
 class SincronizacionRepository(
     private val database: AppDatabase,
     private val remoto: RemoteDataSource,
@@ -100,16 +92,10 @@ class SincronizacionRepository(
         }
     }
 
-    /**
-     * Sube lo pendiente y descarga todo. [alRecibirGastosNuevos] recibe los gastos que otros
-     * integrantes registraron en grupos que ya estaban en este dispositivo (lo usa el worker
-     * de segundo plano para notificar).
-     */
     suspend fun sincronizar(alRecibirGastosNuevos: ((List<GastoNuevo>) -> Unit)? = null): Resource<Long> = mutex.withLock {
         if (sesion.token == null) return@withLock Resource.Error("Inicia sesión para sincronizar", TipoError.NO_AUTORIZADO)
         _estado.value = Resource.Loading
         val subida = subirPendientes()
-        // Un registro rechazado por el servidor no debe bloquear la descarga del resto
         val resultado = if (subida is Resource.Success || subida.esErrorDeDatos()) {
             val nuevos = mutableListOf<GastoNuevo>()
             val descarga = descargarTodo(nuevos)
@@ -126,13 +112,8 @@ class SincronizacionRepository(
         estado
     }
 
-    /**
-     * Ejecuta [bloque] sin que corra una sincronización a la vez, p. ej. al borrar un grupo:
-     * así una descarga en curso no lo vuelve a insertar.
-     */
     suspend fun <T> sinSincronizarALaVez(bloque: suspend () -> T): T = mutex.withLock { bloque() }
 
-    /** Ejecuta [bloque] sin que corra ninguna sincronización a la vez (p. ej. al cerrar sesión). */
     suspend fun <T> enExclusiva(bloque: suspend () -> T): T = mutex.withLock {
         val resultado = bloque()
         _estado.value = Resource.Loading
@@ -141,7 +122,6 @@ class SincronizacionRepository(
 
     private suspend fun subirPendientes(): Resource<Unit> {
         var errorDeDatos: Resource.Error? = null
-        /** Devuelve el error si hay que abortar la subida (red, servidor o sesión). */
         fun registrar(error: Resource.Error, descripcion: String): Resource.Error? {
             Log.w(TAG, "No se pudo subir $descripcion: ${error.mensaje}")
             if (!error.esDeDatos()) return error
@@ -183,7 +163,6 @@ class SincronizacionRepository(
         for (eliminacion in gastoDao.obtenerEliminacionesPendientes()) {
             when (val r = remoto.llamar { eliminarGasto(eliminacion.grupoRemoteId, eliminacion.remoteId) }) {
                 is Resource.Success -> gastoDao.confirmarEliminacion(eliminacion.remoteId)
-                // Ya no existe en el servidor: el objetivo del borrado se cumplió
                 is Resource.Error -> if (r.tipo == TipoError.NO_ENCONTRADO) {
                     gastoDao.confirmarEliminacion(eliminacion.remoteId)
                 } else {
@@ -219,9 +198,7 @@ class SincronizacionRepository(
                 is Resource.Success -> database.withTransaction {
                     val actual = gastoDao.obtener(gasto.id)
                     when {
-                        // Se borró localmente mientras se subía: propagar el borrado
                         actual == null -> gastoDao.registrarEliminacion(GastoEliminadoEntity(r.data.id, grupoRemoteId))
-                        // Se volvió a editar mientras se subía: queda pendiente para un PUT
                         actual.version != gasto.version -> gastoDao.asignarRemoteId(gasto.id, r.data.id)
                         else -> {
                             gastoDao.marcarSincronizado(gasto.id, r.data.id)
@@ -233,7 +210,6 @@ class SincronizacionRepository(
                     }
                 }
                 is Resource.Error -> if (remoteId != null && r.tipo == TipoError.NO_ENCONTRADO) {
-                    // Se editó aquí un gasto que otro integrante ya borró: gana el borrado
                     gastoDao.eliminarGasto(gasto)
                 } else {
                     registrar(r, "el gasto ${gasto.id}")?.let { return it }
@@ -250,7 +226,6 @@ class SincronizacionRepository(
             val request = CrearPagoRequest(deudor, acreedor, pago.monto, pago.fecha)
             when (val r = remoto.llamar { registrarPago(grupoRemoteId, request, pago.idempotencyKey) }) {
                 is Resource.Success -> database.withTransaction {
-                    // Se deshizo mientras se subía: también hay que borrarlo en el servidor
                     if (pagoDao.obtener(pago.id) == null) pagoDao.registrarEliminacion(PagoEliminadoEntity(r.data.id, grupoRemoteId))
                     else pagoDao.marcarSincronizado(pago.id, r.data.id)
                 }
@@ -281,7 +256,6 @@ class SincronizacionRepository(
             Resource.Loading -> return Resource.Loading
         }
 
-        // Grupos que el usuario ya no tiene en el servidor
         if (grupos.isEmpty()) grupoDao.eliminarTodosLosSincronizados()
         else grupoDao.eliminarAusentes(grupos.map { it.id })
 
@@ -353,11 +327,9 @@ class SincronizacionRepository(
         return if (existente == null) miembroDao.insertar(entidad) else entidad.id.also { miembroDao.actualizar(entidad) }
     }
 
-    /** Devuelve true si el gasto no estaba en este dispositivo. */
     private suspend fun upsertGasto(dto: GastoDto, grupoIdLocal: Long, localPorRemoto: Map<Long, Long>): Boolean {
         val pagadoPor = localPorRemoto[dto.pagadoPorId] ?: return false
         val existente = gastoDao.buscarPorRemoteId(dto.id)
-        // Hay una edición local sin subir: no la pisamos con la versión del servidor
         if (existente != null && !existente.sincronizado) return false
         val base = GastoEntity(
             id = existente?.id ?: 0L,
@@ -403,7 +375,6 @@ class SincronizacionRepository(
         gastoDao.insertarParticipantes(participantes)
     }
 
-    /** Errores atribuibles a un registro concreto (no a la red ni a la sesión). */
     private fun Resource.Error.esDeDatos() =
         tipo == TipoError.SOLICITUD_INVALIDA || tipo == TipoError.NO_ENCONTRADO
 

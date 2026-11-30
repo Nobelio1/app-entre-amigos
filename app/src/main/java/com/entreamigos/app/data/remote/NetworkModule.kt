@@ -21,19 +21,22 @@ object NetworkModule {
         baseUrl: String,
         registrarTrafico: Boolean,
         token: () -> String? = { null },
-        onNoAutorizado: () -> Unit = {}
+        onNoAutorizado: () -> Unit = {},
+        segundosEspera: Long = 10
     ): EntreAmigosApi =
-        crearRetrofit(baseUrl, crearOkHttp(registrarTrafico, token, onNoAutorizado)).create(EntreAmigosApi::class.java)
+        crearRetrofit(baseUrl, crearOkHttp(registrarTrafico, token, onNoAutorizado, segundosEspera))
+            .create(EntreAmigosApi::class.java)
 
     fun crearOkHttp(
         registrarTrafico: Boolean,
         token: () -> String? = { null },
-        onNoAutorizado: () -> Unit = {}
+        onNoAutorizado: () -> Unit = {},
+        segundosEspera: Long = 10
     ): OkHttpClient =
         OkHttpClient.Builder()
             .connectTimeout(5, TimeUnit.SECONDS)
-            .readTimeout(10, TimeUnit.SECONDS)
-            .writeTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(segundosEspera, TimeUnit.SECONDS)
+            .writeTimeout(segundosEspera, TimeUnit.SECONDS)
             .addInterceptor(interceptorAutenticacion(token, onNoAutorizado))
             .apply {
                 if (registrarTrafico) {
@@ -46,11 +49,6 @@ object NetworkModule {
             }
             .build()
 
-    /**
-     * Agrega `Authorization: Bearer <token>` cuando hay sesión. Si el servidor responde 401
-     * a una petición que sí llevaba token, la sesión expiró o fue revocada: se avisa con
-     * [onNoAutorizado] para volver a la pantalla de inicio de sesión.
-     */
     fun interceptorAutenticacion(token: () -> String?, onNoAutorizado: () -> Unit) = Interceptor { chain ->
         val actual = token()
         val peticion = if (actual != null) {

@@ -16,10 +16,6 @@ data class Sesion(
     val primerNombre: String get() = nombre.trim().substringBefore(' ').ifEmpty { nombre }
 }
 
-/**
- * Guarda el token JWT y los datos del usuario autenticado en SharedPreferences privadas
- * de la app. [sesion] es `null` cuando no hay nadie logueado (o el token expiró).
- */
 class SesionManager(context: Context) {
 
     private val prefs = context.getSharedPreferences(ARCHIVO, Context.MODE_PRIVATE)
@@ -27,7 +23,6 @@ class SesionManager(context: Context) {
     private val _sesion = MutableStateFlow(leer())
     val sesion: StateFlow<Sesion?> = _sesion.asStateFlow()
 
-    /** Token vigente para el encabezado Authorization (lo usa el interceptor de OkHttp). */
     val token: String? get() = _sesion.value?.token
 
     fun guardar(sesion: Sesion) {
@@ -47,7 +42,6 @@ class SesionManager(context: Context) {
         guardar(actual.copy(nombre = nombre, email = email, colorAvatarHex = colorAvatarHex))
     }
 
-    /** Quita el token (logout o sesión expirada). Los datos locales se conservan hasta saber quién entra. */
     fun borrar() {
         prefs.edit()
             .remove(CLAVE_TOKEN).remove(CLAVE_EXPIRA).remove(CLAVE_ID)
@@ -56,10 +50,6 @@ class SesionManager(context: Context) {
         _sesion.value = null
     }
 
-    /**
-     * Usuario al que pertenecen los datos guardados en Room. Sobrevive a [borrar] para que,
-     * si la sesión expira y vuelve a entrar la misma persona, no se pierdan cambios offline.
-     */
     var propietarioDatos: Long?
         get() = prefs.getLong(CLAVE_PROPIETARIO, -1L).takeIf { it > 0 }
         set(valor) {

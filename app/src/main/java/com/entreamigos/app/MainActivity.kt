@@ -44,14 +44,14 @@ private fun EntreAmigosRoot() {
             if (actual == null) {
                 LoginScreen(authRepository = app.container.authRepository)
             } else {
-                // Al cambiar de cuenta se descarta el back stack anterior
                 key(actual.usuarioId) {
                     EntreAmigosNavGraph(
                         grupoRepository = app.container.grupoRepository,
                         gastoRepository = app.container.gastoRepository,
                         sincronizacionRepository = app.container.sincronizacionRepository,
                         authRepository = app.container.authRepository,
-                        preferencias = app.container.preferencias
+                        preferencias = app.container.preferencias,
+                        asistenteIaRepository = app.container.asistenteIaRepository
                     )
                 }
             }

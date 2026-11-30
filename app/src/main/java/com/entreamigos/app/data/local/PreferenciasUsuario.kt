@@ -11,7 +11,6 @@ enum class TemaApp(val titulo: String) {
     OSCURO("Oscuro")
 }
 
-/** Ajustes del dispositivo (no dependen de la cuenta) guardados en SharedPreferences. */
 class PreferenciasUsuario(context: Context) {
 
     private val prefs = context.getSharedPreferences(ARCHIVO, Context.MODE_PRIVATE)
@@ -25,7 +24,6 @@ class PreferenciasUsuario(context: Context) {
     val tema: StateFlow<TemaApp> = _tema.asStateFlow()
 
     private val _notificaciones = MutableStateFlow(prefs.getBoolean(CLAVE_NOTIFICACIONES, true))
-    /** Avisos al registrar un gasto y cuando otro integrante agrega uno. */
     val notificaciones: StateFlow<Boolean> = _notificaciones.asStateFlow()
 
     private val _sincronizacionSegundoPlano = MutableStateFlow(prefs.getBoolean(CLAVE_SEGUNDO_PLANO, true))

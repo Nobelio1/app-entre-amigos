@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- El backend corre en local (Docker) con HTTP: se permite tráfico sin cifrar. -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="true" />
 </network-security-config>

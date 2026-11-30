@@ -47,10 +47,6 @@ object DatabaseFactory {
         Database.connect(dataSource)
     }
 
-    /**
-     * Ejecuta `db/seed.sql` solo en una base recién creada (sin usuarios), para que
-     * reiniciar la API no "resucite" datos de demo que alguien ya borró o editó.
-     */
     private fun cargarSeedSiBaseVacia(dataSource: DataSource) {
         val sql = DatabaseFactory::class.java.classLoader.getResource(RUTA_SEED)?.readText()
         if (sql == null) {
@@ -81,6 +77,5 @@ object DatabaseFactory {
         newSuspendedTransaction(Dispatchers.IO) { bloque() }
 }
 
-/** `23505` = unique_violation en PostgreSQL. */
 fun Throwable.esViolacionDeUnicidad(): Boolean =
     generateSequence(this) { it.cause }.any { (it as? SQLException)?.sqlState == "23505" }

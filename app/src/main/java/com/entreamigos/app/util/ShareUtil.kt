@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import com.entreamigos.app.viewmodel.GrupoDetailUiState
 
-/** Comparte el código para que otra persona se una al grupo desde su propio dispositivo. */
 fun compartirInvitacion(context: Context, nombreGrupo: String, codigo: String) {
     val texto = "Únete a \"$nombreGrupo\" en EntreAmigos para dividir gastos conmigo.\n" +
         "Abre la app → Perfil → Unirme a un grupo con código e ingresa: $codigo"

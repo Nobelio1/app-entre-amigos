@@ -22,7 +22,6 @@ class VerificadorFirebaseTest {
     private val publica = par.public as RSAPublicKey
     private val privada = par.private as RSAPrivateKey
 
-    /** Hace de endpoint de claves públicas de Google con una sola clave "kid-1". */
     private val claves = JwkProvider { kid ->
         if (kid != "kid-1") throw SigningKeyNotFoundException("kid desconocido", null)
         val b64 = Base64.getUrlEncoder().withoutPadding()

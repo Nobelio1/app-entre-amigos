@@ -11,7 +11,6 @@ import java.security.interfaces.RSAPrivateKey
 import java.security.interfaces.RSAPublicKey
 import java.util.concurrent.TimeUnit
 
-/** Datos de la persona que inició sesión con Google, extraídos del ID token de Firebase. */
 data class IdentidadGoogle(
     val uid: String,
     val email: String?,
@@ -21,19 +20,9 @@ data class IdentidadGoogle(
 )
 
 fun interface VerificadorTokenGoogle {
-    /** Lanza [NoAutenticadoException] si el token no es válido. */
     fun verificar(idToken: String): IdentidadGoogle
 }
 
-/**
- * Verifica ID tokens de Firebase Authentication según la documentación oficial
- * ("Verify ID tokens using a third-party JWT library"):
- *  - firma RS256 con una de las claves públicas de `securetoken@system.gserviceaccount.com`
- *  - `aud` = id del proyecto Firebase, `iss` = `https://securetoken.google.com/<proyecto>`
- *  - no expirado, `sub` no vacío y `auth_time` en el pasado
- *
- * No necesita la clave privada del service account: solo el id del proyecto.
- */
 class VerificadorFirebase(
     private val proyectoId: String,
     private val claves: JwkProvider = JwkProviderBuilder(URL(URL_CLAVES))
@@ -62,7 +51,6 @@ class VerificadorFirebase(
         } catch (e: JWTVerificationException) {
             throw NoAutenticadoException("El token de Google no es válido o expiró")
         } catch (e: Exception) {
-            // Clave desconocida, sin red para descargar las claves, token mal formado…
             throw NoAutenticadoException("No se pudo verificar el token de Google")
         }
         val uid = token.subject?.takeIf { it.isNotBlank() && it.length <= 128 }

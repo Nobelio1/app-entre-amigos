@@ -7,7 +7,6 @@ object Usuarios : Table("usuarios") {
     val id = long("id").autoIncrement()
     val nombre = varchar("nombre", 80)
     val email = varchar("email", 160)
-    /** null en cuentas creadas con Google. */
     val passwordHash = varchar("password_hash", 100).nullable()
     val colorAvatarHex = varchar("color_avatar_hex", 9)
     val fechaCreacion = long("fecha_creacion")

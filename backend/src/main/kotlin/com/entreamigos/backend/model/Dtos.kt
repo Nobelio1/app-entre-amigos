@@ -26,7 +26,6 @@ data class UsuarioDto(
 @Serializable
 data class LoginGoogleRequest(val idToken: String)
 
-/** PATCH /auth/yo: solo se cambian los campos enviados. */
 @Serializable
 data class ActualizarPerfilRequest(val nombre: String? = null, val colorAvatarHex: String? = null)
 
@@ -65,7 +64,6 @@ data class CrearGrupoRequest(
     val fechaCreacion: Long? = null
 )
 
-/** PATCH /grupos/{id}: solo se cambian los campos enviados. */
 @Serializable
 data class ActualizarGrupoRequest(
     val nombre: String? = null,
@@ -110,7 +108,6 @@ data class GrupoDto(
     val fechaCreacion: Long,
     val codigoInvitacion: String,
     val miembros: List<MiembroDto>,
-    /** Usuario que creó el grupo (el único que puede eliminarlo). */
     val creadoPor: Long? = null
 )
 
@@ -174,4 +171,31 @@ data class ActividadDto(
     val acreedorNombre: String? = null,
     val categoria: String? = null,
     val numeroParticipantes: Int? = null
+)
+
+@Serializable
+data class LeerBoletaRequest(val imagenBase64: String, val tipoMime: String = "image/jpeg")
+
+@Serializable
+data class BoletaLeidaDto(
+    val descripcion: String,
+    val monto: Double?,
+    val categoria: String,
+    val aviso: String? = null
+)
+
+@Serializable
+data class MiembroIaDto(val id: Long, val nombre: String, val esUsuarioActual: Boolean = false)
+
+@Serializable
+data class InterpretarGastoRequest(val texto: String, val miembros: List<MiembroIaDto>)
+
+@Serializable
+data class GastoInterpretadoDto(
+    val descripcion: String,
+    val monto: Double?,
+    val categoria: String,
+    val pagadoPorId: Long?,
+    val participantesIds: List<Long>,
+    val aviso: String? = null
 )

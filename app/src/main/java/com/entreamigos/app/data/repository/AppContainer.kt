@@ -32,10 +32,23 @@ class AppContainer(private val context: Context) {
             baseUrl = BuildConfig.API_BASE_URL,
             registrarTrafico = BuildConfig.DEBUG,
             token = { sesionManager.token },
-            // Token expirado o revocado: se vuelve a la pantalla de login (los datos locales se conservan)
             onNoAutorizado = { sesionManager.borrar() }
         )
     )
+
+    val asistenteIaRepository: AsistenteIaRepository by lazy {
+        AsistenteIaRepository(
+            RemoteDataSource(
+                NetworkModule.crearApi(
+                    baseUrl = BuildConfig.API_BASE_URL,
+                    registrarTrafico = false,
+                    token = { sesionManager.token },
+                    onNoAutorizado = { sesionManager.borrar() },
+                    segundosEspera = 60
+                )
+            )
+        )
+    }
 
     val sincronizacionRepository: SincronizacionRepository by lazy {
         SincronizacionRepository(
@@ -83,7 +96,6 @@ class AppContainer(private val context: Context) {
         )
     }
 
-    /** Programa o cancela la sincronización periódica según haya sesión y lo elija el usuario. */
     fun gestionarSincronizacionPeriodica() {
         scopeAplicacion.launch {
             combine(sesionManager.sesion, preferencias.sincronizacionSegundoPlano) { sesion, activa ->

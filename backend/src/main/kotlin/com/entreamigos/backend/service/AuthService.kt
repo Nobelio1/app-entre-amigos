@@ -47,7 +47,6 @@ class ServicioTokens(private val config: ConfigJwt) {
 
 class AuthService(
     private val tokens: ServicioTokens,
-    /** null si FIREBASE_PROJECT_ID no está configurado: el login con Google queda deshabilitado. */
     private val verificadorGoogle: VerificadorTokenGoogle? = null
 ) {
 
@@ -76,7 +75,6 @@ class AuthService(
                 Usuarios.selectAll().where { Usuarios.id eq id }.single().aUsuarioDto()
             }
         } catch (e: Exception) {
-            // Dos registros simultáneos con el mismo email: lo resuelve el índice único
             if (e.esViolacionDeUnicidad()) throw ConflictoException(EMAIL_REPETIDO)
             throw e
         }
@@ -96,11 +94,6 @@ class AuthService(
         return sesionPara(fila!!.aUsuarioDto())
     }
 
-    /**
-     * Inicia sesión con el ID token que Firebase Authentication entregó a la app.
-     * Busca al usuario por su UID de Firebase; si no existe y Google confirma el email, se
-     * vincula con la cuenta que ya tenga ese email; si no, se crea una cuenta nueva.
-     */
     suspend fun loginConGoogle(request: LoginGoogleRequest): SesionDto {
         val verificador = verificadorGoogle
             ?: throw ServicioNoDisponibleException("El inicio de sesión con Google no está configurado en el servidor (falta FIREBASE_PROJECT_ID)")
@@ -110,7 +103,6 @@ class AuthService(
         val usuario = try {
             consulta { vincularOCrear(identidad) }
         } catch (e: Exception) {
-            // Primer login simultáneo desde dos dispositivos: el otro ya creó la cuenta
             if (!e.esViolacionDeUnicidad()) throw e
             consulta { vincularOCrear(identidad) }
         }
@@ -161,7 +153,6 @@ class AuthService(
             ?: throw NoAutenticadoException("La cuenta ya no existe")
     }
 
-    /** Cambia el nombre y/o el color del avatar de la cuenta. El email no se puede cambiar. */
     suspend fun actualizarPerfil(usuarioId: Long, request: ActualizarPerfilRequest): UsuarioDto {
         val nombre = request.nombre?.trim()
         nombre?.let {

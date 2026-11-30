@@ -38,12 +38,6 @@ import org.junit.runner.RunWith
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-/**
- * Este emulador es "el dispositivo de Ana"; las llamadas HTTP directas hacen de "el teléfono
- * de Bea". Verifica contra el backend real lo que una sola pantalla no muestra: que los gastos
- * de otros llegan y se notifican en segundo plano, y que deshacer pagos y salir de un grupo
- * se reflejan en el servidor.
- */
 @RunWith(AndroidJUnit4::class)
 class SincronizacionEntreDispositivosTest {
 
@@ -68,7 +62,6 @@ class SincronizacionEntreDispositivosTest {
 
     @Test
     fun gastoRegistradoEnOtroDispositivoLlegaYSeNotifica() = runBlocking {
-        // Bea crea el grupo en su teléfono e invita a Ana
         val bea = registrarPorHttp("Bea")
         val nombreGrupo = "Paseo ${UUID.randomUUID().toString().take(5)}"
         val grupo: GrupoDto = json.decodeFromString(
@@ -84,12 +77,10 @@ class SincronizacionEntreDispositivosTest {
         )
         val ana = grupo.miembros.single { it.nombre == "Ana" }
 
-        // Ana entra en este dispositivo y se une con el código
         assertTrue(container.authRepository.registrarse("Ana", emailUnico(), CLAVE) is Resource.Success)
         val unido = container.authRepository.unirseAGrupo(grupo.codigoInvitacion!!, ana.id)
         assertTrue("No se pudo unir: $unido", unido is Resource.Success)
 
-        // Bea registra un gasto desde su teléfono
         llamar(
             "POST", "grupos/${grupo.id}/gastos", bea.token,
             json.encodeToString(
@@ -97,7 +88,6 @@ class SincronizacionEntreDispositivosTest {
             )
         )
 
-        // El worker de segundo plano lo descarga y avisa
         val resultado = TestListenableWorkerBuilder<SincronizacionWorker>(app).build().doWork()
         assertEquals(ListenableWorker.Result.success(), resultado)
 
@@ -122,21 +112,17 @@ class SincronizacionEntreDispositivosTest {
         val token = container.sesionManager.token
         assertEquals(1, pagosEnServidor(grupoRemoto, token).size)
 
-        // Deshacer el pago: desaparece aquí y, al sincronizar, también en el servidor
         val pago = container.gastoRepository.observarPagosDeGrupo(grupoId).first().single()
         container.gastoRepository.deshacerPago(pago.id)
         assertTrue(container.gastoRepository.observarPagosDeGrupo(grupoId).first().isEmpty())
         assertTrue(container.sincronizacionRepository.sincronizar() is Resource.Success)
         assertTrue(pagosEnServidor(grupoRemoto, token).isEmpty())
 
-        // Salir del grupo: era la única cuenta, así que el servidor lo elimina
         assertTrue(container.grupoRepository.salirDelGrupo(grupoId) is Resource.Success)
         assertEquals(null, container.grupoRepository.observarGrupo(grupoId).first())
         val grupos: List<GrupoDto> = json.decodeFromString(llamar("GET", "grupos", token, null))
         assertTrue(grupos.none { it.id == grupoRemoto })
     }
-
-    // ---- "El otro dispositivo": HTTP directo contra la API ----
 
     private fun registrarPorHttp(nombre: String): SesionDto =
         json.decodeFromString(llamar("POST", "auth/registro", null, json.encodeToString(RegistroRequest(nombre, emailUnico(), CLAVE))))

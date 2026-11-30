@@ -35,14 +35,9 @@ import com.entreamigos.app.data.repository.AuthRepository
 import com.entreamigos.app.ui.components.AvatarInicial
 import com.entreamigos.app.viewmodel.UnirseGrupoViewModel
 
-/**
- * Unirse a un grupo creado en otro dispositivo: 1) código de invitación, 2) elegir con qué
- * integrante del grupo te identificas (o entrar como integrante nuevo).
- */
 @Composable
 fun UnirseGrupoDialog(
     authRepository: AuthRepository,
-    /** Distinto en cada apertura para que el formulario empiece vacío. */
     instancia: Int,
     onCerrar: () -> Unit,
     onUnido: (Long) -> Unit

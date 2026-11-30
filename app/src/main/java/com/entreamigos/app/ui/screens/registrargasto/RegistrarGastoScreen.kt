@@ -1,5 +1,9 @@
 package com.entreamigos.app.ui.screens.registrargasto
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,13 +43,17 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.entreamigos.app.data.local.entity.CategoriaGasto
+import com.entreamigos.app.data.repository.AsistenteIaRepository
 import com.entreamigos.app.data.repository.GastoRepository
 import com.entreamigos.app.data.repository.GrupoRepository
 import com.entreamigos.app.notification.NotificationHelper
 import com.entreamigos.app.ui.components.FormFieldWithError
 import com.entreamigos.app.ui.components.iconoParaCategoria
 import com.entreamigos.app.ui.components.nombreCategoria
+import com.entreamigos.app.util.ImagenBoleta
 import com.entreamigos.app.viewmodel.RegistrarGastoViewModel
+import androidx.core.content.FileProvider
+import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -54,16 +62,26 @@ fun RegistrarGastoScreen(
     gastoId: Long? = null,
     grupoRepository: GrupoRepository,
     gastoRepository: GastoRepository,
+    asistenteIaRepository: AsistenteIaRepository,
     onGastoRegistrado: () -> Unit,
     onCancelar: () -> Unit
 ) {
     val viewModel: RegistrarGastoViewModel = viewModel(
-        factory = RegistrarGastoViewModel.Factory(grupoId, gastoId, grupoRepository, gastoRepository)
+        factory = RegistrarGastoViewModel.Factory(grupoId, gastoId, grupoRepository, gastoRepository, asistenteIaRepository)
     )
     var confirmarEliminar by rememberSaveable { mutableStateOf(false) }
     val miembros by viewModel.miembros.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+
+    val elegirImagen = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) viewModel.leerBoleta { ImagenBoleta.aBase64(context, uri) }
+    }
+    var fotoPendiente by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val tomarFoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { tomada ->
+        val uri = fotoPendiente
+        if (tomada && uri != null) viewModel.leerBoleta { ImagenBoleta.aBase64(context, uri) }
+    }
 
     LaunchedEffect(miembros) { viewModel.inicializarConMiembros(miembros) }
 
@@ -75,7 +93,6 @@ fun RegistrarGastoScreen(
         if (uiState.gastoRegistrado && uiState.modoEdicion) {
             onGastoRegistrado()
         } else if (uiState.gastoRegistrado) {
-            // El permiso se pide una vez al entrar a la app (ver EntreAmigosNavGraph)
             if (gastoRepository.notificacionesActivas) NotificationHelper.notificar(
                 context,
                 titulo = "Gasto registrado",
@@ -121,6 +138,25 @@ fun RegistrarGastoScreen(
             modifier = Modifier.fillMaxSize().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            if (!uiState.modoEdicion) {
+                item {
+                    AsistenteIaCard(
+                        procesando = uiState.iaProcesando,
+                        mensaje = uiState.iaMensaje,
+                        onElegirDeGaleria = {
+                            elegirImagen.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                        onTomarFoto = {
+                            val archivo = File(context.cacheDir, "boletas").apply { mkdirs() }.let { File(it, "boleta.jpg") }
+                            val uri = FileProvider.getUriForFile(context, "${context.packageName}.archivos", archivo)
+                            fotoPendiente = uri
+                            tomarFoto.launch(uri)
+                        },
+                        onInterpretarTexto = viewModel::interpretarTexto,
+                        onDescartarMensaje = viewModel::descartarMensajeIa
+                    )
+                }
+            }
             item {
                 FormFieldWithError(
                     valor = uiState.descripcion,

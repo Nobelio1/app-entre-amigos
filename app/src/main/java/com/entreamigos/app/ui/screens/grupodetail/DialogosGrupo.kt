@@ -37,7 +37,6 @@ import com.entreamigos.app.ui.components.IconoCircular
 import com.entreamigos.app.ui.components.estiloGrupo
 import com.entreamigos.app.viewmodel.ICONOS_GRUPO
 
-/** Diálogos abiertos desde el menú ⋮ del grupo. */
 enum class DialogoGrupo { AGREGAR_MIEMBRO, EDITAR, SALIR, ELIMINAR }
 
 @Composable

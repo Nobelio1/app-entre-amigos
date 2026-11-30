@@ -15,9 +15,7 @@ import kotlinx.coroutines.launch
 
 data class UnirseGrupoUiState(
     val codigo: String = "",
-    /** Paso 2: grupo encontrado; el usuario elige con qué integrante unirse. */
     val invitacion: InvitacionDto? = null,
-    /** null = unirse como integrante nuevo. */
     val miembroElegido: Long? = null,
     val cargando: Boolean = false,
     val error: String? = null,

@@ -5,14 +5,20 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.entreamigos.app.data.local.entity.CategoriaGasto
 import com.entreamigos.app.data.local.entity.MiembroEntity
+import com.entreamigos.app.data.model.Resource
+import com.entreamigos.app.data.model.TipoError
+import com.entreamigos.app.data.repository.AsistenteIaRepository
 import com.entreamigos.app.data.repository.GastoRepository
+import com.entreamigos.app.data.repository.SugerenciaGasto
 import com.entreamigos.app.data.repository.GrupoRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.math.RoundingMode
 
@@ -29,15 +35,21 @@ data class RegistrarGastoUiState(
     val gastoRegistrado: Boolean = false,
     val modoEdicion: Boolean = false,
     val gastoNoEncontrado: Boolean = false,
-    val gastoEliminado: Boolean = false
+    val gastoEliminado: Boolean = false,
+    val iaProcesando: IaTarea? = null,
+    val iaMensaje: IaMensaje? = null
 )
+
+enum class IaTarea { BOLETA, TEXTO }
+
+data class IaMensaje(val texto: String, val esError: Boolean)
 
 class RegistrarGastoViewModel(
     private val grupoId: Long,
-    /** null = registrar un gasto nuevo; con valor = editar ese gasto. */
     private val gastoId: Long?,
     grupoRepository: GrupoRepository,
-    private val gastoRepository: GastoRepository
+    private val gastoRepository: GastoRepository,
+    private val asistenteIa: AsistenteIaRepository
 ) : ViewModel() {
 
     val miembros: StateFlow<List<MiembroEntity>> = grupoRepository.observarMiembros(grupoId)
@@ -109,6 +121,64 @@ class RegistrarGastoViewModel(
         _uiState.value = _uiState.value.copy(participantesSeleccionados = seleccionados, errorParticipantes = null)
     }
 
+    fun leerBoleta(prepararImagen: () -> String) {
+        if (_uiState.value.iaProcesando != null) return
+        _uiState.value = _uiState.value.copy(iaProcesando = IaTarea.BOLETA, iaMensaje = null)
+        viewModelScope.launch {
+            val imagen = withContext(Dispatchers.IO) { runCatching(prepararImagen).getOrNull() }
+            val resultado = if (imagen == null) {
+                Resource.Error("No se pudo abrir la imagen. Prueba con otra foto.")
+            } else {
+                asistenteIa.leerBoleta(imagen)
+            }
+            terminarIa(resultado)
+        }
+    }
+
+    fun interpretarTexto(texto: String) {
+        if (_uiState.value.iaProcesando != null || texto.isBlank()) return
+        _uiState.value = _uiState.value.copy(iaProcesando = IaTarea.TEXTO, iaMensaje = null)
+        viewModelScope.launch {
+            terminarIa(asistenteIa.interpretarGasto(texto, miembros.value))
+        }
+    }
+
+    fun descartarMensajeIa() {
+        _uiState.value = _uiState.value.copy(iaMensaje = null)
+    }
+
+    private fun terminarIa(resultado: Resource<SugerenciaGasto>) {
+        val estado = _uiState.value.copy(iaProcesando = null)
+        _uiState.value = when (resultado) {
+            is Resource.Success -> aplicarSugerencia(estado, resultado.data)
+            is Resource.Error -> estado.copy(iaMensaje = IaMensaje(mensajeErrorIa(resultado), esError = true))
+            Resource.Loading -> estado
+        }
+    }
+
+    private fun aplicarSugerencia(estado: RegistrarGastoUiState, sugerencia: SugerenciaGasto): RegistrarGastoUiState {
+        val monto = sugerencia.monto?.let { BigDecimal.valueOf(it).setScale(2, RoundingMode.HALF_UP).toPlainString() }
+        return estado.copy(
+            descripcion = sugerencia.descripcion,
+            monto = monto ?: estado.monto,
+            categoria = sugerencia.categoria,
+            pagadoPorId = sugerencia.pagadoPorId ?: estado.pagadoPorId,
+            participantesSeleccionados = sugerencia.participantesIds ?: estado.participantesSeleccionados,
+            errorDescripcion = null,
+            errorMonto = null,
+            errorParticipantes = null,
+            iaMensaje = IaMensaje(
+                texto = sugerencia.aviso ?: "Listo: revisa los datos y pulsa \"Guardar gasto\".",
+                esError = false
+            )
+        )
+    }
+
+    private fun mensajeErrorIa(error: Resource.Error): String = when (error.tipo) {
+        TipoError.SIN_CONEXION -> "El asistente de IA necesita conexión con el servidor. Completa el formulario a mano o reintenta."
+        else -> error.mensaje
+    }
+
     fun guardarGasto() {
         val estado = _uiState.value
         val montoDouble = estado.monto.toDoubleOrNull()
@@ -159,11 +229,12 @@ class RegistrarGastoViewModel(
         private val grupoId: Long,
         private val gastoId: Long?,
         private val grupoRepository: GrupoRepository,
-        private val gastoRepository: GastoRepository
+        private val gastoRepository: GastoRepository,
+        private val asistenteIa: AsistenteIaRepository
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return RegistrarGastoViewModel(grupoId, gastoId, grupoRepository, gastoRepository) as T
+            return RegistrarGastoViewModel(grupoId, gastoId, grupoRepository, gastoRepository, asistenteIa) as T
         }
     }
 }

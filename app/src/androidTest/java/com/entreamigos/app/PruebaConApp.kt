@@ -30,12 +30,6 @@ import org.junit.Rule
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-/**
- * Base de las pruebas de extremo a extremo: la app real (Room + Retrofit) contra el backend
- * de `docker compose up -d` (en el emulador, `http://10.0.2.2:8080/`). Cada prueba empieza
- * sin sesión y crea su propia cuenta, así no depende de los datos semilla ni de otras pruebas.
- * Si el backend no responde, las pruebas se omiten.
- */
 abstract class PruebaConApp {
 
     @get:Rule
@@ -57,7 +51,6 @@ abstract class PruebaConApp {
         app.container.preferencias.apply {
             cambiarTema(TemaApp.CLARO)
             cambiarNotificaciones(true)
-            // El worker periódico no debe interferir con lo que la prueba verifica
             cambiarSincronizacionSegundoPlano(false)
         }
         escenario = ActivityScenario.launch(MainActivity::class.java)
@@ -73,8 +66,6 @@ abstract class PruebaConApp {
         cliente.newCall(Request.Builder().url(BuildConfig.API_BASE_URL + "health").build()).execute().use { it.isSuccessful }
     }.getOrDefault(false)
 
-    // ---- Ayudas ----
-
     protected fun esperarTexto(texto: String, substring: Boolean = false, timeout: Long = TIEMPO_ESPERA) =
         esperarCondicion("aparezca '$texto'", timeout) {
             compose.onAllNodesWithText(texto, substring = substring).fetchSemanticsNodes().isNotEmpty()
@@ -88,7 +79,6 @@ abstract class PruebaConApp {
     protected fun esperar(matcher: SemanticsMatcher, timeout: Long = TIEMPO_ESPERA) =
         esperarCondicion(matcher.description, timeout) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
 
-    /** Si la condición no se cumple, deja la pantalla en logcat (etiqueta PANTALLA) para diagnosticar. */
     private fun esperarCondicion(descripcion: String, timeout: Long, condicion: () -> Boolean) {
         try {
             compose.waitUntil(timeout, condicion)
@@ -98,10 +88,6 @@ abstract class PruebaConApp {
         }
     }
 
-    /**
-     * Toca el primer nodo *visible* con ese texto: el menú lateral cerrado sigue en el árbol de
-     * semántica (p. ej. su "Perfil" fuera de pantalla), y tocarlo no haría nada.
-     */
     protected fun tocar(texto: String) {
         val nodos = compose.onAllNodesWithText(texto)
         val total = nodos.fetchSemanticsNodes().size
@@ -109,14 +95,12 @@ abstract class PruebaConApp {
         nodos[visible].performClick()
     }
 
-    /** Campo de texto identificado por su etiqueta. */
     protected fun campo(etiqueta: String) = compose.onNode(hasText(etiqueta) and hasSetTextAction())
 
     protected fun escribir(etiqueta: String, valor: String) = campo(etiqueta).performTextInput(valor)
 
     protected fun reemplazar(etiqueta: String, valor: String) = campo(etiqueta).performTextReplacement(valor)
 
-    /** Registra una cuenta nueva desde la pantalla de login y espera a llegar al inicio. */
     protected fun registrarCuenta(nombre: String): String {
         val email = "ui-${UUID.randomUUID().toString().take(8)}@prueba.test"
         esperarTexto("¿No tienes cuenta? Regístrate")

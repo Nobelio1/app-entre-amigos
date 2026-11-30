@@ -7,8 +7,6 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
-// Firebase: el plugin lee app/google-services.json (descargado de la consola de Firebase).
-// Si el archivo no existe la app compila igual, solo que sin "Continuar con Google".
 val firebaseConfigurado = file("google-services.json").exists()
 if (firebaseConfigurado) {
     apply(plugin = "com.google.gms.google-services")
@@ -20,8 +18,6 @@ val propiedadesLocales = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 
-// URL del backend local. Por defecto, el localhost de la PC visto desde el emulador.
-// Para un teléfono físico: entreamigos.api.url=http://<IP de la PC>:8080/ en local.properties
 fun urlApi(): String {
     val valor = (project.findProperty("entreamigos.api.url") as String?)
         ?: propiedadesLocales.getProperty("entreamigos.api.url", "http://10.0.2.2:8080/")
@@ -88,7 +84,6 @@ dependencies {
 
     implementation("androidx.navigation:navigation-compose:2.7.7")
 
-    // Sincronización periódica en segundo plano (y aviso de gastos nuevos de otros integrantes)
     implementation("androidx.work:work-runtime-ktx:2.9.1")
 
     implementation("androidx.room:room-runtime:2.6.1")
@@ -101,7 +96,6 @@ dependencies {
     implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
 
-    // Inicio de sesión con Google: Credential Manager + Firebase Authentication
     implementation(platform("com.google.firebase:firebase-bom:33.1.2"))
     implementation("com.google.firebase:firebase-auth")
     implementation("androidx.credentials:credentials:1.3.0")

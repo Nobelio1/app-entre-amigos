@@ -46,9 +46,6 @@ class Converters {
         GastoEliminadoEntity::class,
         PagoEliminadoEntity::class
     ],
-    // v3 (Fase 3): cuentas de usuario, idempotencia y borrados pendientes. Los datos locales
-    // anteriores no tienen dueño, así que se descartan (fallbackToDestructiveMigration).
-    // v4 (Fase 4): creador del grupo y pagos deshechos pendientes; migra sin perder datos.
     version = 4,
     exportSchema = false
 )
